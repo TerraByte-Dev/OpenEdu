@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -65,7 +65,7 @@ const tf = (i: number) => ({
 let root: Root;
 let host: HTMLDivElement;
 let courseId = "";
-let onClose: ReturnType<typeof vi.fn>;
+let onClose: Mock<() => void>;
 
 beforeEach(async () => {
   await openDb();
@@ -73,7 +73,7 @@ beforeEach(async () => {
   courseId = (await createCourse("Animals", "animals")).id;
   made.length = 0;
   for (let i = 0; i < 3; i++) made.push(tf(i));
-  onClose = vi.fn();
+  onClose = vi.fn<() => void>();
   const course = { id: courseId, title: "Animals", topic: "animals", current_level: 1, status: "active" as const, generation_state: null, created_at: "", updated_at: "" };
   const syllabus = { id: "s1", course_id: courseId, level: 1, title: "Level 1", description: "", learning_objectives: [], subtopics: [], assessment_criteria: [], estimated_hours: 1, generated_at: "" } as Syllabus;
   host = document.createElement("div");
