@@ -31,7 +31,7 @@
     "@tauri-apps/plugin-updater": "^2.10.1",
     "d3-force": "^3.0.0",
     "dompurify": "^3.4.17",
-    "katex": "^0.17.0",
+    "katex": "^0.18.2",
     "marked": "^17.0.5",
     "mermaid": "^11.15.0",
     "react": "^19.2.4",
@@ -53,5 +53,10 @@
     "vite": "^8.0.3",
     "vitest": "^3.2.6",
     "word-list": "^4.1.0"
+  },
+  "overrides": {
+    "mermaid": {
+      "katex": "$katex"
+    }
   }
 }
