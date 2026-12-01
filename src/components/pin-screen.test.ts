@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -22,14 +22,14 @@ const { hashPin, verifyPin } = await import("../lib/learner-pin");
 
 let root: Root;
 let host: HTMLDivElement;
-let onUnlocked: ReturnType<typeof vi.fn>;
-let onBack: ReturnType<typeof vi.fn>;
+let onUnlocked: Mock<() => void>;
+let onBack: Mock<() => void>;
 const record = await hashPin("12345", 100_000);
 
 beforeEach(async () => {
   vi.mocked(verifyPin).mockClear();
-  onUnlocked = vi.fn();
-  onBack = vi.fn();
+  onUnlocked = vi.fn<() => void>();
+  onBack = vi.fn<() => void>();
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
