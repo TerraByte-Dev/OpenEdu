@@ -1,0 +1,12 @@
+# Dependabot version updates. Security alerts are on in the repo settings and
+# need no config; this file adds the weekly update PRs for the Rust side.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
