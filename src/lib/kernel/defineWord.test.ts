@@ -366,6 +366,43 @@ describe("lookupDictionaryNote with the student's context (lever 19)", () => {
     expect(await lookupDictionaryNote("zorp", async (w) => (w === "zorp" ? [z] : []), undefined, undefined, "I'm in 5th grade. My elephant is big.")).toBe(plain);
   });
 
+  it.each(["deadline", "stop"])("starts no more lookups after %s, even when a shared load finishes", async (why) => {
+    vi.useFakeTimers();
+    try {
+      const turn = new AbortController();
+      let finish!: (entries: DictionaryEntry[]) => void;
+      const pending = new Promise<DictionaryEntry[]>((resolve) => { finish = resolve; });
+      const lookup = vi.fn(async (w: string) => w === "zorp" ? [z] : pending);
+      const p = lookupDictionaryNote("zorp", lookup, 50, turn.signal, "Earlier sentence. Some more words.");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lookup).toHaveBeenCalledTimes(2);
+      if (why === "stop") turn.abort();
+      else await vi.advanceTimersByTimeAsync(60);
+      expect(await p).toBe(why === "stop" ? null : dictionaryNote("zorp", [z]));
+      finish([]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lookup).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("checks elapsed time even when cached lookups never yield to the deadline timer", async () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    try {
+      const lookup = vi.fn(async (w: string) => {
+        if (w === "zorp") return [z];
+        now.mockReturnValue(60);
+        return [];
+      });
+      const note = await lookupDictionaryNote("zorp", lookup, 50, undefined, "The elephant zorp. More words.");
+      expect(note).toBe(dictionaryNote("zorp", [z]));
+      expect(lookup).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it("keeps the stored order when finding the sentence outlasts the deadline", async () => {
     vi.useFakeTimers();
     try {
