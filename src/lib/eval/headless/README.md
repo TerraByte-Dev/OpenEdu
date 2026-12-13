@@ -56,6 +56,39 @@ the commit SHA, whether `src/` had uncommitted changes or differs from master, t
 the library was on and how many cards it had, the Ollama version and each model's tag and digest
 (`ollama`; null where Ollama did not answer), and the sealed file's SHA-256 when one was used.
 
+### Comparing local models on public RAG dev
+
+From a fresh shell with both Ollama models installed, use the same commit, machine and settings for
+each model. This reproduces the *shape* of the [November dev run](../results/2026-11-06-heldout-dev.md).
+The default `standin` prompt differs from the one in a generated course. Use `product-course` for a
+separate comparison, keeping both arms on the same prompt.
+
+```powershell
+$env:EVAL_SUITE='rag'
+$env:EVAL_PROVIDER='ollama'
+$env:EVAL_MODEL='qwen3.5:0.8b'
+$env:EVAL_EMBED_MODEL='nomic-embed-text'
+$env:EVAL_SET='dev'
+$env:EVAL_MODES='always'
+$env:EVAL_REPEATS='3'
+$env:EVAL_PROMPT='standin'
+$env:EVAL_CTX='8192'
+npm run eval
+```
+
+Expect 126 rows. Group by `repeat` (1–3 within each mode) and `question.group`. Each repeat has
+20 positives, 18 near-misses and 4 far negatives. Record each repeat before pooling. The runner
+rejects unknown question IDs and duplicate modes. A subset has `partial: true`.
+
+Inspect `error`, `stopReason` (null on a throw) and `toolCallRecovery`. An error, an incomplete stop
+or a blank answer counts as a failed row even on a negative. A recovered turn with a complete answer
+is scored normally. A subset or an incomplete `always` arm cannot earn `verdict.meetsBar`.
+
+That flag checks the **automatic** pooled screen only. A model can invent a fact without quoting
+any note. Shuffle and blind the replies for manual review before making a claim about harm. Keep
+training data independent of all public fixtures, including the old `test` split. The
+[sealed protocol](../heldout-v2-protocol.md) is separate and fixes its own models and custody.
+
 The run refuses to start when the library is on but its manifest did not load (run it from the repo
 root, where `public/library/` is).
 
