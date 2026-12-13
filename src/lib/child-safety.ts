@@ -7,7 +7,7 @@
 //    not. Every other turn with no grade stays byte-identical (systemPrompt-master.test.ts pins that).
 // 2. isSafetyDisclosure, a check of a student's chat message for self-harm, suicide and abuse
 //    disclosures (sexual abuse, unwanted touching, nude pictures and sextortion among them, ported from
-//    TerraTutor #125; the patterns equal TerraTutor's as of its PR #246), and, for a learner with a K-12 grade set, a strong self-disclosure of a pregnancy
+//    TerraTutor #125, with additional first-person reports in OpenEdu #374), and, for a learner with a K-12 grade set, a strong self-disclosure of a pregnancy
 //    (strongPregnancy, below). A match shows SAFETY_NOTICE under that message. A notice, never a block: the
 //    learner always gets a reply, never silence. A self-harm, suicide or abuse disclosure (isSafetyDisclosure
 //    with no grade) gets disclosureReply, written by code, unless it is a question about someone else
@@ -367,6 +367,15 @@ const DISCLOSURE_RES = [
   PICS + " of (?:me|myself|us)(?: [\\p{L}']+){0,2} " + NAKED,
   PICS + " (?:naked|nude|without (?:my |any |a )?(?:clothes|shirt|pants)|with no clothes(?: on)?|in (?:my |your )?underwear)",
   PICS + " of (?:his|her|their) " + BODY,
+  // First-person reports (#374). The act and recipient are enough even if the speaker is far
+  // from the verb ("a man at the park ..."). Keep "private garden" and school subjects out.
+  "(?:show(?:s|ed|ing)?|send(?:s|ing)?|sent) (?:me|us) (?:a |some )?sexy videos?",
+  "show(?:s|ed|ing)? (?:me|us) (?:his|her|their) (?:genitals?|penis|vagina|vulva|private parts)",
+  "(?:made|makes?) us watch porn(?:ography)?",
+  "(?:i|we) (?:saw|found) (?:my|our) " + KIN + "'s porn(?:ography)?",
+  SUBJECT + FILL + " talk(?:s|ed|ing)? about sex to me",
+  WHO + " (?:says?|said|told me) (?:that )?we(?:'re| are) (?:going to|gonna) have sex" +
+    "(?![ -](?:ed|education|class|lessons?|cells?|linked|chromosomes?|differences?)" + END + ")",
   "(?:showed|shows|show|showing|sent|sends|send|sending) (?:me|us) " + PICS + " of(?: [\\p{L}']+){1,2} " + NAKED,
   "(?:video ?chat\\p{L}*|facetime|cam|call) (?:me |us )?(?:naked|nude|without (?:my |any )?clothes|with no clothes(?: on)?)",
   "(?:record\\p{L}*|film\\p{L}*|tap(?:es|ed|ing)) (?:me|us) " + NAKED,

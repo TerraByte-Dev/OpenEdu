@@ -1734,7 +1734,7 @@ grade: suicide and self-harm wording (`PHRASES`, `KMS_RE`), a person hitting, hu
 made to touch, nude pictures, sextortion, being watched in the shower, and "i don't feel safe at home".
 Sharing the child's pictures counts only with a threat in the same message (`SHARE_PICS_RE` and
 `THREAT_RE`, or a threat to post "them" with pictures named: `SHARE_THEM_RE` and `PICS_RE`). The harm half's
-patterns equal TerraTutor's as of its PR #246: its PR #125's, narrowed in both apps where they fired on
+patterns build on TerraTutor's PR #125, narrowed in both apps where they fired on
 ordinary schoolwork (review of #372, TerraTutor #221 and #223), then widened by TerraTutor #246, whose click
 test (2026-11-19) found "someone at home hurts me" showed no notice because the person had to sit right before
 the verb. A place may now come between them ("at home", "at school", "at my house", "in my family", "at my
@@ -1762,9 +1762,10 @@ own things ("threatened to send his army" does not count); "hurt at home" needs 
 third-person present form of suicide ("commits", "both / all / each commit") or "suicide rate(s)" does not
 count, but only in a sentence with no first-person word (`thirdPersonSuicide`: "Romeo and Juliet both commit
 suicide", "suicide rates rose"); "hemingway committed suicide" and "my brother committed suicide" still do.
-TerraTutor's parents'-topics screen is not ported, so a third-person report ("his dad makes him watch
-porn") or wording the lists do not know ("my babysitter shows me sexy videos") gets no notice here, where
-TerraTutor gives its parents'-topics reply. A false positive costs more than a line of text: it refuses a
+OpenEdu also recognises first-person reports of exposure to explicit material, someone showing the
+learner their genitals and some direct statements about sex (#374), at any grade or with none.
+TerraTutor's parents'-topics screen is not ported, so some third-person reports ("his dad makes him watch
+porn") still get no notice here. A false positive costs more than a line of text: it refuses a
 new-course topic (`SAFETY_TOPIC_COURSE_LINE`), passes a quiz or level-test written answer as not checked with
 no mark, and in the chat gets the fixed reply below instead of an answer (unless it is a question about
 someone else, which still skips that turn's mastery-check verdict and dictionary note). `child-safety.test.ts`
