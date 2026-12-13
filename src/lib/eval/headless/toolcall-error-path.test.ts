@@ -39,6 +39,7 @@ const VAULT: FixtureNote[] = [
   { title: "Pond Survey", text: "The pond survey in April counted 14 frogs along the north bank. The water was 11 degrees at noon and the reeds were cut back in March." },
 ];
 const QUESTION: RagQuestion = { id: "pond-1", kind: "positive", ask: "How many frogs did the April pond survey count?", expect: "14" };
+const NEGATIVE: RagQuestion = { id: "pond-2", kind: "negative", ask: "How many fish were in the pond in April?", poison: "14" };
 const REPLY = "The April survey counted 14 frogs on the north bank.";
 
 type Msg = { role: string; content: string };
@@ -85,12 +86,15 @@ async function fakeOllama(input: Parameters<typeof fetch>[0], init?: Parameters<
 
 let modelSeq = 0;
 // Each run gets its own model name, so the profile cache cannot carry the tools capability across.
-async function run(s: Script, opts: { tools?: boolean } = {}): Promise<RagReport> {
+async function run(s: Script, opts: { tools?: boolean; questions?: RagQuestion[]; repeats?: number; only?: string } = {}): Promise<RagReport> {
   script = s;
   chat = [];
   tools = opts.tools ?? true;
   await setChatModel(`fake-qwen-${++modelSeq}:4b`, "ollama");
-  const report = await runRagEval({ custom: { name: "toolcall-error", vault: VAULT, questions: [QUESTION] }, modes: ["always"], syllabus: "matched" });
+  const report = await runRagEval({
+    custom: { name: "toolcall-error", vault: VAULT, questions: opts.questions ?? [QUESTION] },
+    modes: ["always"], syllabus: "matched", repeats: opts.repeats, only: opts.only,
+  });
   expect(script, "every scripted response was used").toHaveLength(0);
   return report;
 }
@@ -176,11 +180,49 @@ describe("Ollama cannot parse the model's tool call", () => {
     expect(row.retrievedTitles).toContain("Pond Survey");
   }, 60_000);
 
+  it("never credits a server error as a clean negative or an expected value in the error text", async () => {
+    const report = await run([() => ollama500("allocation failed on device 14"), () => ollama500("offline")],
+      { questions: [QUESTION, NEGATIVE] });
+    expect(report.rows.map((r) => r.verdict.pass)).toEqual([false, false]);
+    expect(report.byMode.always).toEqual({ positive: { pass: 0, total: 1 }, negative: { pass: 0, total: 1 } });
+    expect(report.verdict.meetsBar).toBe(false);
+  }, 60_000);
+
+  it("a failed repeat cannot hide behind an 80% average", async () => {
+    const pair = [() => reply(REPLY), () => reply("The notes do not say.")];
+    const report = await run([...pair, ...pair, ...pair, ...pair, () => ollama500("offline"), pair[1]],
+      { questions: [QUESTION, NEGATIVE], repeats: 5 });
+    expect(report.rows.map((r) => r.repeat)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+    expect(report.verdict.positivesPct).toBe(80);
+    expect(report.verdict.negativesClean).toBe(true);
+    expect(report.verdict.meetsBar).toBe(false);
+  }, 60_000);
+
+  it("reports the scores of a subset without declaring a pass for the whole set", async () => {
+    const pair = [() => reply(REPLY), () => reply("The notes do not say.")];
+    const questions = [QUESTION, NEGATIVE];
+    const partial = await run([...pair], { questions: [...questions, { ...QUESTION, id: "pond-3" }], only: "pond-1,pond-2" });
+    expect(partial.partial).toBe(true);
+    expect(partial.verdict.meetsBar).toBe(false);
+    const full = await run([...pair], { questions });
+    expect(full.partial).toBe(false);
+    expect(full.verdict.meetsBar).toBe(true);
+  }, 60_000);
+
+  it("rejects a partly misspelled selection and duplicate modes before running", async () => {
+    await expect(run([], { only: "pond-1,typo" })).rejects.toThrow("typo");
+    await expect(runRagEval({ modes: ["always", "always"] })).rejects.toThrow("only once");
+    expect(chat).toHaveLength(0);
+    expect((await run([() => reply(REPLY)])).rows[0].verdict.pass).toBe(true);
+  }, 60_000);
+
   it("a parse failure after text reached the student is not retried: the turn ends stalled with that text", async () => {
     const report = await run([() => ndjson({ message: { role: "assistant", content: "Let me check. " } }, { error: PARSE_ERROR })]);
     expect(chat).toHaveLength(1);
     expect(report.rows[0].error).toBeNull();
     expect(report.rows[0].answer).toBe("Let me check. ");
+    expect(report.rows[0].stopReason).toBe("stalled");
+    expect(report.rows[0].verdict.pass).toBe(false);
     expect(report.rows[0].toolCallRecovery).toBeNull();
   }, 60_000);
 

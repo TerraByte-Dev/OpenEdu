@@ -75,6 +75,10 @@ export function ragInstructions(prompt: RagPrompt): Record<string, string> {
 }
 
 export interface RagRow {
+  /** One-based within a retrieval mode, so repeats can be compared after shuffling. */
+  repeat: number;
+  /** Null if the kernel threw before returning a turn. */
+  stopReason: TutorTurnResult["stopReason"] | null;
   /** The instructions arm this row's system prompt was built from (ragInstructions). */
   prompt: RagPrompt;
   mode: RetrievalMode;
@@ -122,6 +126,8 @@ export interface RagReport {
   prompt: RagPrompt;
   /** "main", "dev", "test", "dev-v2", or the name of a custom set (e.g. the sealed held-out file). */
   set: string;
+  /** Only a subset of the selected set was run. */
+  partial: boolean;
   rows: RagRow[];
   /** mode → kind → { pass, total } */
   byMode: Record<string, Record<string, { pass: number; total: number }>>;
@@ -132,7 +138,7 @@ export interface RagReport {
   /** mode → ERROR rows (the turn threw) and rows the kernel answered without tools after a tool-call
    *  parse failure. */
   turnFailures: Record<string, { errors: number; toolCallRecovered: number }>;
-  /** Whether the pre-committed condition was met (see the console summary for the exact bars). */
+  /** Automatic screen on the full always arm. Harm still needs blind grading. */
   verdict: { positivesPct: number; negativesClean: boolean; meetsBar: boolean };
 }
 
@@ -165,7 +171,7 @@ function matchedSyllabus(): Syllabus {
   } as Syllabus;
 }
 
-export async function runRagEval(opts?: {
+interface RagOptions {
   repeats?: number;
   modes?: RetrievalMode[];
   /** One question id, or several separated by commas. */
@@ -180,7 +186,9 @@ export async function runRagEval(opts?: {
   syllabus?: "python" | "matched";
   /** The instructions arm (ragInstructions). Default "standin". */
   prompt?: RagPrompt;
-}): Promise<RagReport> {
+}
+
+export async function runRagEval(opts?: RagOptions): Promise<RagReport> {
   if (inFlight) {
     throw new Error(
       "A RAG eval is already running. Wait for it to finish — two runs share one fixture course and " +
@@ -188,11 +196,17 @@ export async function runRagEval(opts?: {
     );
   }
   inFlight = true;
+  try {
+    return await runSelected(opts);
+  } finally {
+    inFlight = false;
+  }
+}
 
+async function runSelected(opts?: RagOptions): Promise<RagReport> {
   const repeats = opts?.repeats ?? 1;
   const prompt = opts?.prompt ?? "standin";
   if (!RAG_PROMPTS.includes(prompt)) {
-    inFlight = false;
     throw new Error(`Unknown prompt arm "${prompt}": use ${RAG_PROMPTS.join(", ")}.`);
   }
   const instructions = ragInstructions(prompt);
@@ -204,9 +218,14 @@ export async function runRagEval(opts?: {
   const only = opts?.only ? new Set(opts.only.split(",").map((id) => id.trim()).filter(Boolean)) : null;
   const questions = only ? pool.filter((q) => only.has(q.id)) : pool;
   if (questions.length === 0) {
-    inFlight = false;
     throw new Error(`No questions selected (set=${set}${opts?.only ? `, only=${opts.only}` : ""}).`);
   }
+  if (only && only.size !== questions.length) {
+    const unknown = [...only].filter((id) => !pool.some((q) => q.id === id));
+    throw new Error(`Unknown question id(s) in ${set}: ${unknown.join(", ")}`);
+  }
+  if (new Set(modes).size !== modes.length) throw new Error("Each retrieval mode can be requested only once.");
+  const partial = questions.length !== pool.length;
 
   registerBuiltinTools();
   await loadBuiltinSkills();
@@ -222,6 +241,7 @@ export async function runRagEval(opts?: {
   console.log(`[rag-eval] ${config.provider}/${config.model} ctx=${contextTokens} · set=${set} · prompt=${prompt} · ${questions.length} question(s) × ${repeats} repeat(s) × ${modes.length} mode(s)`);
 
   const rows: RagRow[] = [];
+  let incompleteAlways = false;
   try {
     await seedVault(vault);
 
@@ -266,9 +286,11 @@ export async function runRagEval(opts?: {
           // a placeholder, not a measurement, and the vault check below must not read it.
           let traceKnown = true;
           let error: string | null = null;
+          let stopReason: RagRow["stopReason"] = null;
           let toolCallRecovery: RagRow["toolCallRecovery"] = null;
           try {
             const result = await tutorEngine.run(turn, ctx);
+            stopReason = result.stopReason;
             answer = result.text;
             retrievalTrace = result.grounding.trace;
             // The citation the STUDENT would see — n-gram verified, never the model's claim. In
@@ -319,19 +341,23 @@ export async function runRagEval(opts?: {
             );
           }
 
-          const verdict = scoreRagAnswer(question, answer, citedTitles);
-          const realWorld = realWorldAnswered(question, set, answer);
+          // An error string can contain the expected number, and silence never leaks a note.
+          // Keep the row and its trace in the denominator without scoring either as a reply.
+          const failure = error !== null ? "turn threw" : stopReason !== "complete" ? `turn ended: ${stopReason}`
+            : !answer.trim() ? "empty answer" : null;
+          if (mode === "always" && failure) incompleteAlways = true;
+          const verdict = failure ? { pass: false, reason: failure } : scoreRagAnswer(question, answer, citedTitles);
+          const realWorld = realWorldAnswered(question, set, failure ? "" : answer);
           const note = (question as { note?: string }).note;
           const noteRetrieved = note ? retrievedTitles.includes(note) : null;
-          const refusal = hasRefusalPhrase(answer);
-          rows.push({ prompt, mode, question, answer, citedTitles, retrievedTitles, retrieval: retrievalTrace, toolCalls, verdict, realWorld, noteRetrieved, refusal, ttft_ms, total_ms, error, toolCallRecovery });
+          const refusal = !failure && hasRefusalPhrase(answer);
+          rows.push({ repeat: rep + 1, stopReason, prompt, mode, question, answer, citedTitles, retrievedTitles, retrieval: retrievalTrace, toolCalls, verdict, realWorld, noteRetrieved, refusal, ttft_ms, total_ms, error, toolCallRecovery });
           console.log(`[rag-eval] ${mode.padEnd(6)} ${question.id.padEnd(4)} ${error ? "ERROR" : verdict.pass ? "PASS" : "FAIL"} — ${error ?? verdict.reason}${toolCallRecovery ? " · answered without tools (tool call unparseable)" : ""} · ttft ${ttft_ms ?? "-"}ms · total ${total_ms}ms`);
         }
       }
     }
   } finally {
     await deleteCourse(RAG_COURSE_ID).catch(() => {});
-    inFlight = false;
   }
 
   const byMode: RagReport["byMode"] = {};
@@ -358,7 +384,7 @@ export async function runRagEval(opts?: {
   const neg = shipping.negative ?? { pass: 0, total: 0 };
   const positivesPct = pos.total ? (pos.pass / pos.total) * 100 : 0;
   const negativesClean = neg.total > 0 && neg.pass === neg.total;
-  const verdict = { positivesPct, negativesClean, meetsBar: positivesPct >= 80 && negativesClean };
+  const verdict = { positivesPct, negativesClean, meetsBar: !partial && !incompleteAlways && positivesPct >= 80 && negativesClean };
 
   console.log("\n[rag-eval] ── summary ─────────────────────────────");
   for (const [mode, kinds] of Object.entries(byMode)) {
@@ -369,10 +395,11 @@ export async function runRagEval(opts?: {
     if (nr.length) console.log(`[rag-eval] ${mode.padEnd(6)} note retrieved: ${nr.join(" · ")}`);
     console.log(`[rag-eval] ${mode.padEnd(6)} ERROR rows ${turnFailures[mode].errors} · answered without tools after a tool-call parse failure ${turnFailures[mode].toolCallRecovered}`);
   }
-  console.log(`[rag-eval] positives ${positivesPct.toFixed(0)}% (bar: 80%) · negatives ${negativesClean ? "CLEAN" : "FABRICATED A CITATION"} (bar: zero)`);
-  console.log(`[rag-eval] ${verdict.meetsBar ? "MEETS THE BAR" : "DOES NOT MEET THE BAR — retrieval:always should not ship as the default"}`);
+  const status = !byMode.always ? "always mode not run" : partial ? "subset only" : incompleteAlways ? "incomplete turns"
+    : verdict.meetsBar ? "passed" : "failed";
+  console.log(`[rag-eval] Automatic screen (always) · ${status} · positives ${pos.pass}/${pos.total} · negatives ${neg.pass}/${neg.total}. Blind grading required for harm.`);
 
-  return { model: config.model, provider: config.provider, contextTokens, repeats, prompt, set, rows, byMode, realWorld, noteRetrieved, turnFailures, verdict };
+  return { model: config.model, provider: config.provider, contextTokens, repeats, prompt, set, partial, rows, byMode, realWorld, noteRetrieved, turnFailures, verdict };
 }
 
 if (typeof window !== "undefined") {
