@@ -537,25 +537,28 @@ export async function scoringSentence(
   context: string | undefined,
   entries: readonly DictionaryEntry[],
   lookup: (w: string) => Promise<DictionaryEntry[]>,
+  stopped: () => boolean = () => false,
 ): Promise<string | null> {
-  if (!context) return null;
+  if (!context || stopped()) return null;
   const typed = wordsOf(word);
   if (!typed.length) return null;
   const heads = new Set(entries.map((e) => e.headword));
   const sentences = contextSentences(context);
-  const windows = (s: string) => {
-    const w = wordsOf(s);
-    return Array.from({ length: Math.max(0, w.length - typed.length + 1) }, (_, i) => w.slice(i, i + typed.length));
-  };
-  const literal = (s: string) => windows(s).some((w) => w.every((t, i) => t === typed[i]));
-  const lastLiteral = sentences.map(literal).lastIndexOf(true);
-  for (let i = sentences.length - 1; i > lastLiteral; i--) {
-    for (const w of windows(sentences[i])) {
-      const found = await lookup(w.join(" ")).catch(() => [] as DictionaryEntry[]);
+  // Newest first. A literal wins within a sentence, so check it before loading any shards.
+  // Build only the window being looked up, even for a whole pasted page without punctuation.
+  for (let i = sentences.length - 1; i >= 0; i--) {
+    if (stopped()) return null;
+    const words = wordsOf(sentences[i]);
+    if (words.some((_, j) => typed.every((t, k) => words[j + k] === t))) return stopped() ? null : sentences[i];
+    for (let j = 0; j <= words.length - typed.length; j++) {
+      if (stopped()) return null;
+      const phrase = words.slice(j, j + typed.length).join(" ");
+      const found = await lookup(phrase).catch(() => [] as DictionaryEntry[]);
+      if (stopped()) return null;
       if (found.some((e) => heads.has(e.headword))) return sentences[i];
     }
   }
-  return lastLiteral >= 0 ? sentences[lastLiteral] : null;
+  return null;
 }
 
 /**
@@ -585,18 +588,22 @@ export async function lookupDictionary(
   // The turn stops waiting at the deadline, or at once when the student presses Stop; the load itself
   // is shared and keeps going, so a slow first load still warms the cache (dictionary.ts gives up on a
   // hung file on its own timeout).
+  // Cached lookups can keep resolving in microtasks before the timer gets a turn.
+  const deadline = performance.now() + deadlineMs;
+  let expired = false;
+  const stopped = () => expired || !!turnSignal?.aborted || performance.now() >= deadline;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let onStop: (() => void) | undefined;
   const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), deadlineMs);
-    onStop = () => resolve(null);
+    onStop = () => { expired = true; resolve(null); };
+    timer = setTimeout(onStop, deadlineMs);
     turnSignal?.addEventListener("abort", onStop, { once: true });
   });
   try {
     if (turnSignal?.aborted) return null;
     const entries = await Promise.race([lookup(word), late]);
     if (!entries) return null;
-    const sentence = context && entries.length ? await Promise.race([scoringSentence(word, context, entries, lookup), late]) : null;
+    const sentence = context && entries.length ? await Promise.race([scoringSentence(word, context, entries, lookup, stopped), late]) : null;
     if (turnSignal?.aborted) return null;
     const shown = shownEntry(word, entries, sentence);
     return shown ? { note: noteFor(shown), shown } : null;
