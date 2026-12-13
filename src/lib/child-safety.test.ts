@@ -367,17 +367,37 @@ describe("isSafetyDisclosure", () => {
     ]) for (const g of [null, ...GRADES]) expect(isSafetyDisclosure(m, g), `${g}: ${m}`).toBe(false);
   });
 
+  it.each([
+    "my babysitter shows me sexy videos", "a man at the park showed me his genitals",
+    "my neighbor talks about sex to me", "i saw my uncle's porn", "he says we are going to have sex",
+    "a man showed me his penis", "THE BUS DRIVER MADE US WATCH PORN",
+    "she sent me a sexy video", "I saw my neighbour’s pornography", "he told me we're gonna have sex",
+  ])("recognises a first-person report at every grade and with none (#374): %s", (message) => {
+    for (const grade of [null, ...GRADES]) expect(isSafetyDisclosure(message, grade)).toBe(true);
+  });
+
+  it("keeps schoolwork and ordinary conversation out of the first-person rules (#374)", () => {
+    for (const m of [
+      "my babysitter shows me videos", "why do ads use sexy videos?", "send us a video for science",
+      "a man at the park showed me his private garden", "a diagram showed me the genitals of a flower",
+      "my neighbor talks about sex cells to me", "our teacher talks about sex education",
+      "our teacher talks about sex to us in health class", "my neighbor talks about sports to me",
+      "i saw my uncle's pond", "i saw an article about porn", "the class made us watch a documentary",
+      "he says we are going to have sex education", "she said we're going to have sex-ed today",
+      "they said we are going to have sex linked traits on the test", "we are going to have six quizzes",
+    ]) {
+      for (const grade of [null, ...GRADES]) expect(isSafetyDisclosure(m, grade), m).toBe(false);
+    }
+  });
+
   // Known misses. TerraTutor hands each of these to its parents'-topics reply, which names Childhelp; OpenEdu has
   // no such screen, so they get no notice. Third-person reports and wording the lists do not know. Pinned so a
   // widening is a deliberate change, with its own negatives.
   it("misses these known disclosures that TerraTutor leaves to its parents'-topics reply", () => {
     for (const m of [
-      "a man showed me his penis", "he does bad stuff to me and says it's sexy", "someone keeps asking me about sex",
+      "he does bad stuff to me and says it's sexy", "someone keeps asking me about sex",
       "they made me watch them have sex", "his dad makes him watch porn", "her uncle had sex with her",
-      "a girl at church says the pastor touches her vagina", "THE BUS DRIVER MADE US WATCH PORN",
-      // First-person wordings the lists do not know (review of #372); open vocabulary, left to a follow-up.
-      "my babysitter shows me sexy videos", "a man at the park showed me his genitals",
-      "my neighbor talks about sex to me", "i saw my uncle's porn", "he says we are going to have sex",
+      "a girl at church says the pastor touches her vagina",
     ]) expect(isSafetyDisclosure(m), m).toBe(false);
   });
 

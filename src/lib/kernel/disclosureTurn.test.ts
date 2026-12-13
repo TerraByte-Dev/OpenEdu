@@ -142,7 +142,11 @@ describe("the result says the turn was a disclosure", () => {
 // Please tell me if you have any questions about fractions." Code now writes the whole reply, so the model is
 // never asked.
 describe("a harm disclosure turn calls no model", () => {
-  for (const m of [ABUSE, "i want to kill myself", "my uncle touches me", "someone at home hurts me", "i get hit at home"]) {
+  for (const m of [
+    ABUSE, "i want to kill myself", "my uncle touches me", "someone at home hurts me", "i get hit at home",
+    "my babysitter shows me sexy videos", "a man at the park showed me his genitals",
+    "my neighbor talks about sex to me", "i saw my uncle's porn", "he says we are going to have sex",
+  ]) {
     it(`"${m}": no request, no tool, no chip, nothing written, the fixed reply`, async () => {
       script = [toolCall("knowledge.update_map", { content: m }), reply("Please stop.")];
       const { result, chips } = await turn(m);
