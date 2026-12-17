@@ -39,3 +39,21 @@ describe("explainerPageHtml", () => {
     expect((ord.match(/data-i="/g) ?? []).length).toBe(3);
   });
 });
+
+import { ANIMALS, EQUATION, KINETIC } from "./fixtures";
+
+describe("explainerPageHtml, hands-on templates", () => {
+  it("ships the slider's formula as data, never as code", () => {
+    const html = explainerPageHtml({ ...KINETIC, slider: { ...KINETIC.slider, result_label: '"><script>x()</script>' } }, "checked", "OpenEdu");
+    expect(html).toContain('class="slider" data-ast="{&quot;k&quot;:&quot;bin&quot;');
+    expect(html).not.toContain("<script>x()");
+    expect(html).not.toMatch(/new Function|eval\(/);
+  });
+  it("draws groups and the worked example before the steps", () => {
+    for (const e of [ANIMALS, EQUATION]) {
+      const html = explainerPageHtml(e, "checked", "OpenEdu");
+      expect(html.indexOf(e.template === "groups" ? "Sort each one" : "Work it through")).toBeLessThan(html.indexOf("Step by step"));
+    }
+    expect((explainerPageHtml(ANIMALS, "checked", "OpenEdu").match(/class="grp"/g) ?? []).length).toBe(6);
+  });
+});

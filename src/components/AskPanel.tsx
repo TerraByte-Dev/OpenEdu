@@ -9,7 +9,8 @@ import { callLLMStructured, detectModelTier } from "../lib/llm";
 import { getChatConfig } from "../lib/store";
 import { answerQuestion, type AskResult, type AskStage, type StructuredFn } from "../lib/ask/ask";
 import { checkLabel } from "../lib/ask/check";
-import { shuffledOrder, type Explainer } from "../lib/ask/explainer";
+import { shuffledOrder, type Explainer, type ExplainerGroup, type ExplainerSlider, type ExplainerWorked } from "../lib/ask/explainer";
+import { evaluate, formatResult, parseFormula } from "../lib/ask/formula";
 import { explainerPageHtml } from "../lib/ask/page-html";
 import { courseTopicFrom } from "../lib/ask/route";
 import { buddyName, buddyWorking } from "../lib/companion/buddy";
@@ -103,7 +104,13 @@ function ExplainerView({ e, buddyLabel, statusLine, disputed, warn, onAsk, onMak
   const [shown, setShown] = useState(1);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const flagged = (text: string) => disputed.some((d) => text.includes(d));
-  const orderBlock = e.template === "order" && e.order.items.length ? <OrderActivity prompt={e.order.prompt} items={e.order.items} /> : null;
+  // The template's own block. Hands-on ones (do it, then read the steps) come before the steps.
+  const firstBlock =
+    e.template === "order" && e.order.items.length ? <OrderActivity prompt={e.order.prompt} items={e.order.items} />
+    : e.template === "slider" && e.slider.vars.length ? <SliderPlay slider={e.slider} />
+    : e.template === "groups" && e.groups.length ? <GroupSort groups={e.groups} />
+    : e.template === "worked" && e.worked.steps.length ? <WorkedExample worked={e.worked} />
+    : null;
 
   return (
     <div className="space-y-5">
@@ -112,7 +119,7 @@ function ExplainerView({ e, buddyLabel, statusLine, disputed, warn, onAsk, onMak
         <p className="mt-3 text-lg text-ink rounded-xl bg-panel-lite/50 border border-[var(--rule)] border-l-4 border-l-[var(--phosphor)] p-4">{e.answer}</p>
       </div>
 
-      {orderBlock}
+      {firstBlock}
 
       <div>
         <h3 className="text-sm text-phosphor-ink font-semibold mb-2">Step by step</h3>
@@ -277,6 +284,95 @@ function OrderActivity({ prompt, items }: { prompt: string; items: string[] }) {
           {!ok && <><button className="btn" onClick={() => setPicks([])}>Try again</button><button className="btn" onClick={() => setShownRight(true)}>Show me</button></>}
         </div>
       )}
+    </div>
+  );
+}
+
+function SliderPlay({ slider }: { slider: ExplainerSlider }) {
+  const ast = useMemo(() => { try { return parseFormula(slider.formula); } catch { return null; } }, [slider.formula]);
+  const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(slider.vars.map((v) => [v.name, v.value])));
+  let result = "—";
+  if (ast) { try { result = formatResult(evaluate(ast, vals)); } catch { /* shown as — */ } }
+  return (
+    <div className="rounded-xl border border-[var(--rule)] bg-panel p-4">
+      <h3 className="text-sm text-phosphor-ink font-semibold mb-1">Try it</h3>
+      <p className="text-sm text-[var(--ink-faint)]">{slider.result_label} = <span className="font-lcd">{slider.formula}</span></p>
+      <div className="grid gap-4 mt-4">
+        {slider.vars.map((v) => (
+          <label key={v.name} className="grid gap-1">
+            <span className="flex justify-between text-base text-ink">
+              <span>{v.label} <span className="text-[var(--ink-faint)] font-lcd text-sm">({v.name})</span></span>
+              <span className="font-semibold">{formatResult(vals[v.name])}{v.unit ? ` ${v.unit}` : ""}</span>
+            </span>
+            <input type="range" min={v.min} max={v.max} step={v.step} value={vals[v.name]} aria-label={v.label}
+              onChange={(ev) => setVals((cur) => ({ ...cur, [v.name]: Number(ev.target.value) }))} />
+          </label>
+        ))}
+      </div>
+      <div className="mt-4 rounded-lg bg-panel-lite/50 border border-[var(--rule)] p-3 text-center" aria-live="polite">
+        <div className="text-sm text-[var(--ink-dim)]">{slider.result_label}</div>
+        <div className="text-3xl font-semibold text-ink" style={{ fontFamily: "var(--font-display)" }}>{result}{slider.result_unit ? ` ${slider.result_unit}` : ""}</div>
+      </div>
+    </div>
+  );
+}
+
+function GroupSort({ groups }: { groups: ExplainerGroup[] }) {
+  const items = useMemo(() => groups.flatMap((g, gi) => g.items.map((text) => ({ text, gi }))), [groups]);
+  const order = useMemo(() => shuffledOrder(items.map((i) => i.text)), [items]);
+  const [placed, setPlaced] = useState<Record<number, number>>({});
+  const [checked, setChecked] = useState(false);
+  const all = Object.keys(placed).length === items.length;
+  const wrong = items.filter((it, i) => placed[i] !== undefined && placed[i] !== it.gi).length;
+  return (
+    <div className="rounded-xl border border-[var(--rule)] bg-panel p-4">
+      <h3 className="text-sm text-phosphor-ink font-semibold mb-1">Your turn</h3>
+      <p className="text-base text-ink">Sort each one into a group, then check.</p>
+      <div className="grid gap-2 mt-3">
+        {order.map((i) => {
+          const it = items[i];
+          const tone = checked ? (placed[i] === it.gi ? "success" : "warning") : null;
+          return (
+            <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg border p-2" style={tone ? toneStyle(tone) : { borderColor: "var(--rule)" }}>
+              <span className="flex-1 min-w-[8rem] text-base text-ink">{tone === "success" ? "✓ " : tone === "warning" ? "✗ " : ""}{it.text}</span>
+              {groups.map((g, gi) => (
+                <button key={gi} className="btn" aria-pressed={placed[i] === gi}
+                  style={{ minHeight: 36, padding: "4px 14px", ...(placed[i] === gi ? { borderColor: "var(--phosphor)", color: "var(--phosphor)", background: "var(--phosphor-dim)" } : {}) }}
+                  onClick={() => { setChecked(false); setPlaced((p) => ({ ...p, [i]: gi })); }}>
+                  {g.name}
+                </button>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <button className="btn btn-primary" aria-disabled={!all} onClick={() => { if (all) setChecked(true); }} style={all ? {} : { opacity: 0.5 }}>Check</button>
+        {checked && <span className={`text-base font-semibold ${wrong ? "text-warning" : "text-success"}`}>{wrong ? `${wrong} to fix. Move them and check again.` : "All sorted. Nice."}</span>}
+        {checked && wrong > 0 && <button className="btn" onClick={() => setPlaced(Object.fromEntries(items.map((it, i) => [i, it.gi])))}>Show me</button>}
+      </div>
+    </div>
+  );
+}
+
+function WorkedExample({ worked }: { worked: ExplainerWorked }) {
+  const [shown, setShown] = useState(0);
+  const done = shown >= worked.steps.length;
+  return (
+    <div className="rounded-xl border border-[var(--rule)] bg-panel p-4">
+      <h3 className="text-sm text-phosphor-ink font-semibold mb-1">Work it through</h3>
+      <p className="text-lg text-ink font-medium">{worked.problem}</p>
+      <ol className="mt-3 space-y-3">
+        {worked.steps.slice(0, Math.min(shown + 1, worked.steps.length)).map((w, i) => (
+          <li key={i} className="rounded-lg border border-[var(--rule)] p-3">
+            <div className="text-base text-[var(--ink-dim)]">{i + 1}. {w.prompt}</div>
+            {i < shown
+              ? <div className="text-base text-ink mt-1 font-medium">{w.work}</div>
+              : <button className="btn mt-2" onClick={() => setShown((n) => n + 1)}>Try it on paper, then show me</button>}
+          </li>
+        ))}
+      </ol>
+      {done && <p className="mt-3 text-lg font-semibold" style={{ color: "var(--success)" }}>Answer: {worked.answer}</p>}
     </div>
   );
 }

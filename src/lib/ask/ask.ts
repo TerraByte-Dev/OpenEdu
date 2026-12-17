@@ -42,7 +42,10 @@ Answer it as a short interactive explainer, not a course. Fill the fields:
   "steps" for how something works or happens (a mechanism or process),
   "compare" for two things side by side ("X vs Y", "difference between"),
   "timeline" for events in time order (history, a life, a sequence of discoveries),
-  "order" for a procedure the learner should be able to do themselves (they will put the steps in order).
+  "order" for a procedure the learner should be able to do themselves (they will put the steps in order),
+  "slider" when the answer is a formula and seeing a quantity change teaches it (speed and distance, compound interest, area),
+  "groups" when the point is which things belong to which category (mammals vs reptiles, prime vs composite),
+  "worked" for "how do I solve ..." questions: one worked example the learner tries step by step.
 - title: a short name for what this explains.
 - answer: the direct answer in 1 to 3 sentences. Lead with it; no warm-up.
 - steps: 2 to 5 steps that walk through how or why, in order. Each step one idea. A beginner should be able to follow them one at a time.
@@ -53,6 +56,9 @@ Answer it as a short interactive explainer, not a course. Fill the fields:
 - compare: only for template "compare": left and right name the two things, and 3 to 7 rows, one aspect each. Otherwise left "", right "", rows [].
 - timeline: only for template "timeline": 3 to 8 events in time order, each with when and what. Otherwise [].
 - order: only for template "order": prompt (e.g. "Put the steps in order") and 3 to 7 items IN THE CORRECT ORDER (the app shuffles them). Otherwise prompt "" and items [].
+- slider: only for template "slider": formula in plain arithmetic using the variable names (+ - * / ^, parentheses, sqrt, sin, cos, tan, log, ln, exp, pi), e.g. "0.5 * m * v^2"; result_label and result_unit say what it gives; 1 to 3 vars, each with a short one-word name used in the formula, a label, a unit, min, max, step and a starting value. Otherwise formula "", labels "", vars [].
+- groups: only for template "groups": 2 to 4 groups, each a name and its items (4 or more items in all, each in exactly one group). Otherwise [].
+- worked: only for template "worked": problem (a concrete example), 2 to 6 steps (prompt asks the learner what to do next, work shows that step done), and the final answer. Otherwise problem "", steps [], answer "".
 
 Be exact about mechanisms: say which thing does what. If you are not sure of a fact, leave it out rather than guess.${level ? `\n\n${level}` : ""}${grade !== null ? `\n\n${CHILD_SAFETY_RULES}` : ""}
 

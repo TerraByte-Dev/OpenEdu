@@ -76,3 +76,38 @@ describe("shuffledOrder", () => {
     }
   });
 });
+
+import { ANIMALS, EQUATION, KINETIC } from "./fixtures";
+import { sliderIssues } from "./explainer";
+
+describe("new templates", () => {
+  it("accepts the slider, groups and worked fixtures", () => {
+    for (const e of [KINETIC, ANIMALS, EQUATION]) expect(explainerIssues(e)).toEqual([]);
+  });
+  it("refuses a slider formula it can't read or that names no variable", () => {
+    expect(sliderIssues({ ...KINETIC.slider, formula: "0.5 * m * v**" }).join(" ")).toMatch(/can't be read/);
+    expect(sliderIssues({ ...KINETIC.slider, formula: "0.5 * mass * v^2" }).join(" ")).toMatch(/uses mass/);
+    expect(sliderIssues({ ...KINETIC.slider, formula: "window.alert(1)" }).length).toBeGreaterThan(0);
+  });
+  it("refuses a slider range that divides by zero", () => {
+    const sl = { ...KINETIC.slider, formula: "m / v" };
+    expect(sliderIssues(sl).join(" ")).toMatch(/no number somewhere/);
+  });
+  it("refuses bad ranges and names", () => {
+    const bad = { ...KINETIC.slider, vars: [{ ...KINETIC.slider.vars[0], name: "m s", min: 5, max: 1 }] };
+    expect(sliderIssues(bad).join(" ")).toMatch(/one word/);
+  });
+  it("refuses an item in two groups", () => {
+    const e = { ...ANIMALS, groups: [{ name: "A", items: ["x", "y"] }, { name: "B", items: ["x", "z"] }] };
+    expect(explainerIssues(e).join(" ")).toMatch(/only one group/);
+  });
+  it("clamps a slider's start into its range", () => {
+    const t = tidyExplainer({ ...KINETIC, slider: { ...KINETIC.slider, vars: [{ ...KINETIC.slider.vars[0], value: 9999 }, KINETIC.slider.vars[1]] } });
+    expect(t.slider.vars[0].value).toBe(2000);
+  });
+  it("puts the formula, groups and worked steps up for the check", () => {
+    expect(claimsOf(KINETIC).some((c) => c.text.startsWith("Kinetic energy (J) = 0.5 * m * v^2"))).toBe(true);
+    expect(claimsOf(ANIMALS).some((c) => c.text === "Mammals: Whale, Bat, Platypus")).toBe(true);
+    expect(claimsOf(EQUATION).some((c) => /Answer: x = 4/.test(c.text))).toBe(true);
+  });
+});

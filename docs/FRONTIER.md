@@ -11,8 +11,8 @@ with the date we last looked. Update a row when a radar entry changes it. Rating
 
 | Capability | OpenEdu now | Frontier (last checked) | Rating |
 |---|---|---|---|
-| One-off question → answer | Ask: an interactive explainer with 4 templates, no course built (`src/lib/ask/`) | Gemini Guided Learning: diagrams, video and a quiz per answer; ChatGPT Study Mode: questions first, in-chat quizzes (2026-12) | level on structure, behind on media |
-| Interactive answers (generative UI) | Typed templates drawn by code: steps, compare, timeline, put-in-order | Claude artifacts and Gemini dynamic views write whole interactive pages per answer (2026) | behind on range, ahead on safety: nothing a model writes can run |
+| One-off question → answer | Ask: an interactive explainer with 7 templates, no course built (`src/lib/ask/`) | Gemini Guided Learning: diagrams, video and a quiz per answer; ChatGPT Study Mode: questions first, in-chat quizzes (2026-12) | level on structure, behind on media |
+| Interactive answers (generative UI) | Typed templates drawn by code: steps, compare, timeline, put-in-order, formula sliders, sort-into-groups, worked example | Claude artifacts and Gemini dynamic views write whole interactive pages per answer (2026) | behind on range, ahead on safety: nothing a model writes can run |
 | Fact accuracy on an answer | Ask self-check: sentence-level verdicts, one rewrite, disputed lines shown. Chat replies: not checked | Most study modes don't check at all | ahead on Ask, behind in chat |
 | Persona continuity | One buddy on Home and in Ask, picked from the latest course's persona; static pixel art | Eden (Argonaut): a named video-avatar tutor that leads, leaves notes between sessions, sets homework (2026) | behind |
 | Voice | Read-aloud through the computer's own voices | Real-time voice with interruption (CHALK, Razumei, ChatGPT voice) | behind |
@@ -46,10 +46,8 @@ Once a week (or when something big ships), one pass, about 30 minutes, written t
 
 1. **Self-check for chat replies.** Run the Ask checker on a tutor reply that states facts (not on
    Socratic questions), in the background, and mark a disputed line in place. The Cas9 error was in chat.
-2. **More templates.** `slider` (a formula with a variable to drag, evaluated by code, never by the
-   model), `label-the-diagram`, `sort-into-groups`, `worked-example` (each step revealed with a "try the
-   next step yourself" pause), `map` (the offline library's maps). Each is a typed field and a drawer,
-   never model-written markup.
+2. **More templates.** Done 2026-12-17: `slider` (formula evaluated by a small parser, never by the
+   model), `groups`, `worked`. Still to do: `label-the-diagram`, `map` (the offline library's maps).
 3. **Ask history.** Save explainers (a new migration), so a learner can come back to one and "Make this a
    course" later, and the buddy can say "Last time you asked about Cas9".
 4. **A buddy that remembers across courses.** A learner-visible, learner-editable "what Sage knows about

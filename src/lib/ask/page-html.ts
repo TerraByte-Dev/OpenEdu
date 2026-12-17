@@ -8,6 +8,7 @@
 // and that nothing in the page reaches the network.
 
 import { shuffledOrder, type Explainer } from "./explainer";
+import { formatResult, parseFormula } from "./formula";
 import type { CheckStatus } from "./check";
 import { checkLabel } from "./check";
 
@@ -49,6 +50,13 @@ tr[data-row]{cursor:pointer}tr[data-row] td.cell{filter:blur(5px);transition:fil
 .tl .when{font-weight:700;color:var(--accent)}
 .order{display:grid;gap:8px;margin:10px 0}.order button{text-align:left;border-radius:10px;border-color:var(--rule);color:var(--ink)}
 .order button.picked{border-color:var(--accent);color:var(--accent)}.order .n{display:inline-block;min-width:1.6em;font-weight:700}
+.slider label{display:grid;gap:4px;margin:12px 0}.slider .row{display:flex;justify-content:space-between}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.out{margin-top:12px;text-align:center;background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px}.out b{display:block;font-size:2rem}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid var(--rule);border-radius:10px;padding:8px;margin:0 0 6px}
+.grp span{flex:1;min-width:8rem}.grp button{padding:4px 12px}.grp button.on{background:var(--accent);color:var(--paper)}
+.grp.right{border-color:var(--ok)}.grp.bad{border-color:var(--bad)}
+.wk li{margin:0 0 10px}.wk .work{font-weight:600}
 .result{font-weight:600}.result.good{color:var(--ok)}.result.bad{color:var(--bad)}`;
 
 // Fixed script. Reveals the next step; marks a chosen answer against data-key and shows why.
@@ -78,6 +86,25 @@ document.querySelectorAll('.order').forEach(function(box){
     out.hidden=false;out.className='result';out.textContent='Here is the right order.';
   });
 });
+function ev(n,env){switch(n.k){case'num':return n.v;case'var':return Object.prototype.hasOwnProperty.call(env,n.name)?env[n.name]:(n.name==='pi'?Math.PI:Math.E);case'neg':return -ev(n.a,env);
+case'fn':return ({sqrt:Math.sqrt,abs:Math.abs,sin:Math.sin,cos:Math.cos,tan:Math.tan,log:Math.log10,ln:Math.log,exp:Math.exp,round:Math.round})[n.name](ev(n.a,env));
+case'bin':var a=ev(n.a,env),b=ev(n.b,env);return n.op==='+'?a+b:n.op==='-'?a-b:n.op==='*'?a*b:n.op==='/'?a/b:Math.pow(a,b);}}
+function fmt(x){if(!isFinite(x))return'—';if(x===0)return'0';var m=Math.abs(x);if(m>=1e12||m<1e-4)return x.toExponential(3).replace(/\.?0+e/,'e');var d=Math.max(0,3-Math.floor(Math.log10(m)));return Number(x.toFixed(Math.min(d,6))).toLocaleString('en-US',{maximumFractionDigits:6});}
+document.querySelectorAll('.slider').forEach(function(box){
+  var ast=JSON.parse(box.getAttribute('data-ast')),out=box.querySelector('.out b'),unit=box.getAttribute('data-unit');
+  function upd(){var env={};box.querySelectorAll('input').forEach(function(i){env[i.name]=Number(i.value);i.parentNode.querySelector('.val').textContent=fmt(Number(i.value))+(i.getAttribute('data-unit')?' '+i.getAttribute('data-unit'):'');});
+    var r;try{r=ev(ast,env);}catch(e){r=NaN;}out.textContent=fmt(r)+(unit?' '+unit:'');}
+  box.querySelectorAll('input').forEach(function(i){i.addEventListener('input',upd);});upd();
+});
+document.querySelectorAll('.groups').forEach(function(box){
+  box.querySelectorAll('.grp').forEach(function(row){row.querySelectorAll('button').forEach(function(b){b.addEventListener('click',function(){
+    row.querySelectorAll('button').forEach(function(x){x.classList.remove('on');});b.classList.add('on');row.classList.remove('right','bad');});});});
+  box.querySelector('[data-check]').addEventListener('click',function(){var bad=0,left=0;box.querySelectorAll('.grp').forEach(function(row){
+    var on=row.querySelector('button.on');if(!on){left++;return;}var ok=on.getAttribute('data-g')===row.getAttribute('data-g');row.classList.add(ok?'right':'bad');if(!ok)bad++;});
+    var r=box.querySelector('.result');r.hidden=false;r.className='result '+(left||bad?'bad':'good');r.textContent=left?'Sort every one first.':bad?bad+' to fix. Move them and check again.':'All sorted. Nice.';});
+});
+document.querySelectorAll('.wk button').forEach(function(b){b.addEventListener('click',function(){
+  var li=b.parentNode;li.querySelector('.work').hidden=false;b.remove();var nx=li.nextElementSibling;if(nx){nx.hidden=false;}else{var a=document.getElementById('wk-answer');if(a)a.hidden=false;}});});
 document.querySelectorAll('.choices').forEach(function(box){
   var key=Number(box.getAttribute('data-key'));
   box.querySelectorAll('button').forEach(function(b,i){b.addEventListener('click',function(){
@@ -114,6 +141,38 @@ ${shuffled.map((i) => `<button type="button" data-i="${i}"><span class="n"></spa
 <p class="result" id="order-result" hidden></p>
 <button type="button" id="order-again" hidden>Try again</button> <button type="button" id="order-show" hidden>Show me</button>`;
   }
+  let first = "";
+  if (e.template === "order") first = block;
+  if (e.template === "slider" && e.slider.vars.length) {
+    let ast = "";
+    try { ast = JSON.stringify(parseFormula(e.slider.formula)); } catch { ast = ""; }
+    if (ast) {
+      first = `<h2>Try it</h2>
+<div class="slider" data-ast="${x(ast)}" data-unit="${x(e.slider.result_unit)}">
+<p class="note" style="margin:0">${x(e.slider.result_label)} = ${x(e.slider.formula)}</p>
+${e.slider.vars.map((v) => `<label><span class="row"><span>${x(v.label)} (${x(v.name)})</span><span class="val"></span></span><input type="range" name="${x(v.name)}" data-unit="${x(v.unit)}" min="${Number(v.min)}" max="${Number(v.max)}" step="${Number(v.step)}" value="${Number(v.value)}"></label>`).join("\n")}
+<div class="out">${x(e.slider.result_label)}<b>${x(formatResult(NaN))}</b></div>
+</div>`;
+    }
+  }
+  if (e.template === "groups" && e.groups.length) {
+    const items = e.groups.flatMap((g, gi) => g.items.map((t) => ({ t, gi })));
+    const order = shuffledOrder(items.map((i) => i.t));
+    first = `<h2>Your turn</h2>
+<p>Sort each one into a group, then check.</p>
+<div class="groups">
+${order.map((i) => `<div class="grp" data-g="${items[i].gi}"><span>${x(items[i].t)}</span>${e.groups.map((g, gi) => `<button type="button" data-g="${gi}">${x(g.name)}</button>`).join("")}</div>`).join("\n")}
+<button type="button" class="primary" data-check>Check</button> <span class="result" hidden></span>
+</div>`;
+  }
+  if (e.template === "worked" && e.worked.steps.length) {
+    first = `<h2>Work it through</h2>
+<p><strong>${x(e.worked.problem)}</strong></p>
+<ol class="wk">
+${e.worked.steps.map((w, i) => `<li${i === 0 ? "" : " hidden"}>${x(w.prompt)}<div class="work" hidden>${x(w.work)}</div><button type="button">Try it on paper, then show me</button></li>`).join("\n")}
+</ol>
+<p class="result good" id="wk-answer" hidden>Answer: ${x(e.worked.answer)}</p>`;
+  }
   const deeper = e.deeper.length ? `<h2>Go deeper</h2>\n<ul>${e.deeper.map((d) => `<li>${x(d)}</li>`).join("")}</ul>` : "";
   return `<!DOCTYPE html>
 <html lang="en">
@@ -128,7 +187,7 @@ ${shuffled.map((i) => `<button type="button" data-i="${i}"><span class="n"></spa
 <main>
 <h1>${x(e.title)}</h1>
 <p class="answer">${x(e.answer)}</p>
-${e.template === "order" ? block : ""}
+${first}
 <h2>Step by step</h2>
 ${steps}
 ${e.steps.length > 1 ? '<button type="button" class="primary" data-next>Next step</button>' : ""}
