@@ -112,7 +112,7 @@ export default function Home({
             {greeting(new Date())}, {learnerName}.
           </h1>
           <div className="flex items-center gap-3 mt-3">
-            <CompanionSprite spriteId={buddy.id} size={40} />
+            <CompanionSprite spriteId={buddy.id} size={40} mood="idle" />
             <p className="text-base text-[var(--ink-dim)]">
               <span className="text-ink font-medium">{buddyName(buddy)}:</span>{" "}
               {buddyLine({ learnerName, hour: new Date().getHours(), recent, minutesToday, dailyGoal })}

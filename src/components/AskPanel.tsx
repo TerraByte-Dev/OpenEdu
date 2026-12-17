@@ -19,6 +19,7 @@ import { APP_NAME } from "../lib/product";
 import { friendlyError } from "../lib/plain-language";
 import type { Grade } from "../lib/grade";
 import { CompanionSprite } from "./CompanionSprite";
+import { buddyMood } from "../lib/companion/mood";
 import MermaidBlock from "./MermaidBlock";
 import SafetyNotice from "./SafetyNotice";
 
@@ -57,7 +58,11 @@ export default function AskPanel({ question, grade, buddy, onAsk, onMakeCourse, 
   return (
     <section className="rounded-2xl border border-phosphor/40 bg-panel p-6 space-y-5" style={{ boxShadow: "var(--shadow-soft)" }} aria-live="polite">
       <div className="flex items-start gap-3">
-        <CompanionSprite spriteId={buddy.id} size={44} />
+        <CompanionSprite
+          spriteId={buddy.id}
+          size={44}
+          mood={buddyMood({ working: !!stage, check: result?.kind === "explainer" ? result.status : null })}
+        />
         <div className="flex-1 min-w-0">
           <div className="text-sm text-[var(--ink-faint)]">You asked</div>
           <div className="text-lg text-ink">{question}</div>

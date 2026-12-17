@@ -33,6 +33,7 @@ import { isSafetyDisclosure, SAFETY_NOTICE } from "../lib/child-safety";
 import { describeToolActivity, describeToolDone, confirmCardQuestion, CONFIRM_CHOICES, friendlyError, messageNotSaved, STALLED_TURN, UNANSWERED_ASK_AGAIN, UNANSWERED_TURN } from "../lib/plain-language";
 import MermaidBlock from "./MermaidBlock";
 import { CompanionSprite } from "./CompanionSprite";
+import { buddyMood } from "../lib/companion/mood";
 import { DictionaryCard } from "./DictionaryCard";
 import { dictionaryCard, cardStartsOpen, cardSpeech, type DictionaryCard as DictionaryCardData } from "../lib/dictionary-card";
 import { LIBRARY_NAME } from "../lib/product";
@@ -671,7 +672,15 @@ export default function ChatTab({ courseId, course, level, currentSyllabus, seed
           className="flex items-center gap-2 group"
           title="Switch tutor persona"
         >
-          <CompanionSprite spriteId={spriteId} size={32} />
+          <CompanionSprite
+            spriteId={spriteId}
+            size={32}
+            mood={buddyMood({
+              working: streaming && !streamingText,
+              speaking: (streaming && !!streamingText) || (readAloud.speakingId !== null && messages.some((m) => m.id === readAloud.speakingId && m.role === "assistant")),
+              check: (() => { const last = messages[messages.length - 1]; return last?.role === "assistant" && replyCheckNotes.has(last.id) ? "disputed" : null; })(),
+            })}
+          />
           <span className="text-xs text-[var(--ink-dim)] group-hover:text-phosphor-bright">
             {getSpritePersona(spriteId)?.displayName ?? "Choose a tutor"}
           </span>

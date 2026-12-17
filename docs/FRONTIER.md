@@ -14,7 +14,7 @@ with the date we last looked. Update a row when a radar entry changes it. Rating
 | One-off question → answer | Ask: an interactive explainer with 7 templates, no course built (`src/lib/ask/`) | Gemini Guided Learning: diagrams, video and a quiz per answer; ChatGPT Study Mode: questions first, in-chat quizzes (2026-12) | level on structure, behind on media |
 | Interactive answers (generative UI) | Typed templates drawn by code: steps, compare, timeline, put-in-order, formula sliders, sort-into-groups, worked example | Claude artifacts and Gemini dynamic views write whole interactive pages per answer (2026) | behind on range, ahead on safety: nothing a model writes can run |
 | Fact accuracy on an answer | Ask self-check: sentence-level verdicts, one rewrite, disputed lines shown. Chat replies: checked in the background after they land, a wrong line gets a note with the correction | Most study modes don't check at all | ahead |
-| Persona continuity | One buddy on Home and in Ask, picked from the latest course's persona; static pixel art | Eden (Argonaut): a named video-avatar tutor that leads, leaves notes between sessions, sets homework (2026) | behind |
+| Persona continuity | One buddy on Home and in Ask, picked from the latest course's persona; pixel art that moves with the turn (working, answering, checked, disputed) | Eden (Argonaut): a named video-avatar tutor that leads, leaves notes between sessions, sets homework (2026) | behind |
 | Voice | Read-aloud through the computer's own voices | Real-time voice with interruption (CHALK, Razumei, ChatGPT voice) | behind |
 | Whiteboard / drawn explanations | Mermaid diagrams | Equations and graphs that build while the tutor talks, which you can point at (CHALK) | behind |
 | Memory across courses | Per-course knowledge files only | ChatGPT Study Mode remembers across sessions; Gemini notebooks track strengths and focus areas | behind |
@@ -52,6 +52,6 @@ Once a week (or when something big ships), one pass, about 30 minutes, written t
    course" later, and the buddy can say "Last time you asked about Cas9".
 4. **A buddy that remembers across courses.** A learner-visible, learner-editable "what Sage knows about
    you" card (interests, grade, what clicked), read into every prompt. Visible on purpose: no hidden profile.
-5. **Animated buddy.** Idle blink and a talking mouth for the pixel sprites while read-aloud plays, then
-   expressions (thinking, pleased, "hmm") driven by the turn's state, never by an affection score.
+5. **Animated buddy.** First pass done 2026-12-17 (`companion/mood.ts`): whole-sprite moods driven by the
+   turn. Next: per-persona eye and mouth frames so the blink and talking are on the face, not the body.
 6. **Voice in, voice out.** Push-to-talk with an on-device speech model where the computer can run one.
