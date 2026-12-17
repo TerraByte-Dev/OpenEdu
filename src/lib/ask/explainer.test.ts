@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { claimsOf, explainerIssues, shuffledOrder, splitSentences, tidyExplainer, type Explainer } from "./explainer";
+import { CAS9_WRONG } from "./fixtures";
+
+const base: Explainer = CAS9_WRONG;
+
+describe("explainerIssues", () => {
+  it("accepts a well-formed steps explainer", () => {
+    expect(explainerIssues(base)).toEqual([]);
+  });
+  it("rejects a key past the choices", () => {
+    expect(explainerIssues({ ...base, check: { ...base.check, answer_index: 3 } })[0]).toMatch(/answer_index/);
+  });
+  it("rejects duplicate choices and all-of-the-above", () => {
+    const dup = explainerIssues({ ...base, check: { ...base.check, choices: ["A", "a ", "All of the above"] } });
+    expect(dup.join(" ")).toMatch(/twice/);
+    expect(dup.join(" ")).toMatch(/all of the above/);
+  });
+  it("needs the chosen template's block filled", () => {
+    expect(explainerIssues({ ...base, template: "compare" }).join(" ")).toMatch(/compare/);
+    expect(explainerIssues({ ...base, template: "timeline" }).join(" ")).toMatch(/timeline/);
+    expect(explainerIssues({ ...base, template: "order" }).join(" ")).toMatch(/order/);
+  });
+  it("refuses a diagram with a link or script", () => {
+    expect(explainerIssues({ ...base, diagram: 'graph TD; A-->B; click A "https://x.test"' }).join(" ")).toMatch(/diagram/);
+  });
+});
+
+describe("tidyExplainer", () => {
+  it("strips a fenced diagram and drops blocks the template does not use", () => {
+    const t = tidyExplainer({
+      ...base, diagram: "```mermaid\ngraph TD\nA-->B\n```",
+      timeline: [{ when: "1987", what: "stray event" }],
+    });
+    expect(t.diagram).toBe("graph TD\nA-->B");
+    expect(t.timeline).toEqual([]);
+  });
+  it("falls back to steps for an unknown template", () => {
+    expect(tidyExplainer({ ...base, template: "quiz-show" as never }).template).toBe("steps");
+  });
+});
+
+describe("claimsOf", () => {
+  it("numbers every sentence a learner reads, the keyed check answer included", () => {
+    const claims = claimsOf(base);
+    expect(claims.map((c) => c.id)).toEqual(claims.map((_, i) => i + 1));
+    expect(claims.some((c) => /base pairing/.test(c.text))).toBe(true);
+    expect(claims.find((c) => c.where === "check")?.text).toBe("What must be next to the target for Cas9 to cut? -> A PAM sequence");
+  });
+  it("adds compare cells, timeline events and the order", () => {
+    const c = claimsOf({
+      ...base, template: "compare",
+      compare: { left: "Mitosis", right: "Meiosis", rows: [{ aspect: "Daughter cells", left: "2", right: "4" }] },
+      timeline: [{ when: "1882", what: "Flemming describes mitosis." }],
+      order: { prompt: "p", items: ["a", "b", "c"] },
+    });
+    expect(c.map((x) => x.text)).toEqual(expect.arrayContaining([
+      "Mitosis, Daughter cells: 2", "Meiosis, Daughter cells: 4", "1882: Flemming describes mitosis.", "The correct order is: a -> b -> c",
+    ]));
+  });
+});
+
+describe("splitSentences", () => {
+  it("keeps abbreviations and decimals whole", () => {
+    expect(splitSentences("Pi is about 3.14. Use e.g. a circle. Then stop!")).toEqual(["Pi is about 3.14.", "Use e.g. a circle.", "Then stop!"]);
+  });
+});
+
+describe("shuffledOrder", () => {
+  it("is deterministic, a permutation, and never already solved", () => {
+    for (const items of [["a", "b"], ["x", "y", "z"], ["1", "2", "3", "4", "5", "6", "7"]]) {
+      const s = shuffledOrder(items);
+      expect(shuffledOrder(items)).toEqual(s);
+      expect([...s].sort()).toEqual(items.map((_, i) => i));
+      expect(s.every((v, i) => v === i)).toBe(false);
+    }
+  });
+});

@@ -28,6 +28,9 @@ interface DashboardProps {
   onResumeConsumed?: () => void;
   // The learner's grade: a safety disclosure typed as the topic is read as the chat reads it.
   grade: Grade | null;
+  // A topic handed over from Home's Ask box: fills the topic box (never starts a build by itself).
+  presetTopic?: string | null;
+  onPresetConsumed?: () => void;
 }
 
 type StepStatus = "pending" | "active" | "done" | "error";
@@ -82,8 +85,14 @@ function StepIcon({ status }: { status: StepStatus }) {
   );
 }
 
-export default function Dashboard({ onCancel, onCourseCreated, onCreationStart, onCreationEnd, resumeCourse, onResumeConsumed, grade }: DashboardProps) {
+export default function Dashboard({ onCancel, onCourseCreated, onCreationStart, onCreationEnd, resumeCourse, onResumeConsumed, grade, presetTopic, onPresetConsumed }: DashboardProps) {
   const [topic, setTopic] = useState("");
+  useEffect(() => {
+    if (presetTopic == null) return;
+    if (!creating) setTopic(presetTopic);
+    onPresetConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetTopic]);
   // The topic the chat's safety notice was shown for (handleCreate), or null.
   const [safetyTopic, setSafetyTopic] = useState<string | null>(null);
   // Phase 4b: chosen persona for the new course (SAGE default → skippable picker).
