@@ -1,4 +1,5 @@
 mod backup;
+mod chatgpt_signin;
 mod model_import;
 mod nav_guard;
 mod ollama_setup;
@@ -559,6 +560,12 @@ pub fn run() {
             backup::backup_pick,
             backup::backup_finish,
             backup::backup_abandon,
+            // "Continue with ChatGPT" (chatgpt_signin.rs): a one-shot loopback listener for OpenAI's sign-in
+            // redirect, and opening only OpenAI's authorize page in the system browser.
+            chatgpt_signin::chatgpt_signin_listen,
+            chatgpt_signin::chatgpt_signin_open,
+            chatgpt_signin::chatgpt_signin_wait,
+            chatgpt_signin::chatgpt_signin_cancel,
         ]);
 
     // Updater is desktop-only.

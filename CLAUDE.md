@@ -45,6 +45,19 @@ Full architecture tour: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Contribu
 - `src/lib/ai-notice.ts` — besides the AI disclosure and the break reminder, whether a lesson was checked (Fable's decisions, 2026-11-16): the grown-up note "About the lessons" above the Checking model picker in Settings › Models (`lessonsNote(input)` from `store.ts getLessonsNoteInput`, `views/settings/LessonsNote.tsx`: checked, self-review, unchecked with a cloud course model, unchecked on `gemma4:e2b`, unchecked on another local model, the first that holds) and one caption line at the foot of each lesson (`lessonStatusLine`). A lesson is "checked" only when a cloud Checking model other than the model that wrote it (`lessonCheckCounts`, `sameModel`: provider and name, trimmed, case-insensitive) reviewed every part of it when it was written: `curriculum.ts generateLesson` stores that in `lesson_checks` (migration 22), never from a setting. One figure, in the `gemma4:e2b` body only, with its provenance in the copy (Fable's decision: it was measured on a close copy of OpenEdu's lesson writer, so that sentence stays until OpenEdu's own `generateLesson` has a held-out e2b run). A local writer gets the nudge `LESSONS_NOTE_NUDGE_LOCAL` only when a cloud key is saved and that company's notice confirmed (Fable's decision). Never "your child"; the nudges say what is sent ("the course topic as the learner typed it and the lesson text, and nothing else"). See `docs/ARCHITECTURE.md` › Whether a lesson was checked.
 - `src/lib/ask/` — Ask: Home's one box ("Ask anything, or name something to learn"). `route.ts` decides by code whether the words are a one-off question or a subject (the other button is always offered). A question gets an **Explainer**, not a course: `explainer.ts` is the typed shape (short answer, steps revealed one at a time, terms, an optional Mermaid diagram, one check question, follow-ups) plus one interactive template the model picks: `steps`, `compare` (blurred cells, click to check), `timeline`, `order` (the learner orders shuffled steps), `slider` (1-3 sliders drive a formula the model writes; `formula.ts` parses it into a small arithmetic tree, never `eval`, and `explainerIssues` rejects one that uses unknown names or goes non-finite at any corner of the ranges), `groups` (sort items into 2-4 groups) `worked` (a worked example revealed step by step after the learner tries it), `match` (pair each term with its meaning; the terms list is hidden so it gives nothing away), `quiz` (a round of 3 to 5 questions shaped like the check question, scored at the end) or `flashcards` (flip, then Got it or Again until every card is known). `route.ts` also sends "quiz me", "flashcards for" and "help me memorize" to Ask. The model only fills fields; `components/AskPanel.tsx` and `page-html.ts` (an offline, escaped, CSP-locked web page for "Copy as a web page") draw every interactive part. `ask.ts` runs it: the safety gate (`isSafetyDisclosure`, no model call), the draft, then `check.ts`'s self-check in a fresh context (every sentence numbered and judged; any false one → one rewrite naming the error and its correction → a second check; what is still false is shown as disputed, a failed check is labelled unchecked). Born from the 2026-12-17 Cas9 PAM error (`ask.test.ts`). Chat replies get the same checker after they land (`reply-check.ts`, run by `ChatTab`): the reply's declarative sentences only (questions, encouragement and instructions are left out, and a reply with fewer than 2 statements is not checked), in the background, never on a stopped or cut-off reply or a disclosure turn; a statement called false gets a note under the reply with the correction and an "Ask the tutor about this" button that fills the box. The reply is never rewritten; the note is session-only (`chat-fact-check.test.ts`). Answers live in memory only (no migration yet). `src/lib/companion/buddy.ts` — the tutor buddy outside a course: the recent course's persona greets the learner on Home and answers Ask, with code-written lines that never guilt, pressure or claim feelings (`BUDDY_BANNED`). `mood.ts` moves the sprite from what the app is doing, never from a score: breathe and a screen blink at rest, sway while the model works, bob while a reply streams or is read aloud, one hop when a check passes, a tilt when a second read disputes something (CSS `.buddy-*` in `index.css`, off under reduced motion; `CompanionSprite`'s `mood` prop, left out in the pickers).
 - `host-app/` — the same explainers inside Claude, ChatGPT and other MCP Apps hosts: an MCP server (its own package, not part of the desktop build) with one tool, `explain`. The host's model fills `Explainer`'s fields (the tool description is `EXPLAINER_FIELD_GUIDE`, the same text Ask's prompt uses), `explainerIssues` checks them (problems go back as a tool error for the host to fix) and `explainerBodyHtml` + `EXPLAINER_SCRIPT` from `page-html.ts` draw it in the host's frame. No model calls, storage or accounts. See `host-app/README.md`.
+- `src/lib/chatgpt-plan/` — "Use your ChatGPT plan": OpenAI paid for with the family's ChatGPT Plus or Pro plan
+  (Sign in with ChatGPT for open-source tools) instead of an API key. `protocol.ts` (pure): dynamic
+  registration (`dynamic_agent_client` first, then the issued `oaiapp_` client ID kept for good), PKCE S256,
+  state and nonce, the callback and ID-token checks (RS256 against OpenAI's keys), token refresh, the
+  models list and each documented plan error in plain words. `responses.ts` (pure but for the fetch it is
+  given): the Responses API body (store false, stream true, instructions, function tools, a strict JSON
+  schema; no temperature) and the stream read into llm.ts's events, where only `response.completed` is
+  success. `session.ts`: the sign-in through the Rust listener, tokens in their own store file
+  (`chatgpt-plan.json`, never in a settings export), one shared refresh. `LLMConfig.openaiPlan` (from
+  `openai_auth` = "plan", `store.ts getLLMProvider`) sends every OpenAI path in llm.ts there. Settings ›
+  Provider & Models › "Pay for OpenAI with" (`views/settings/ChatGptPlan.tsx`) follows OpenAI's UI
+  guidelines. Tested against the documented formats only (`llm-chatgpt-plan.test.ts`); no live sign-in has
+  been run yet.
 - `src/lib/llm.ts` — provider abstraction (Ollama / OpenAI / Anthropic), streaming chat, schema-enforced structured output, tier detection, preflight check.
 - `src/lib/curriculum.ts` — the agent harness. Research → outline → tutor instructions → 6 syllabuses. All schema-enforced. Entry point: `runGenerationPipeline`.
 - `src/lib/knowledge.ts` — persistent per-course knowledge files (`knowledge_map`, `misconceptions`, `study_log`, `learning_profile`) used as tutor context. The post-turn reflection (`updateKnowledgeFiles`) is capped (`REFLECTION_MAX_TOKENS`), timed out (`REFLECTION_TIMEOUT_MS`) and aborted by ChatTab when the next turn starts or the chat closes, so it never delays a reply on a CPU-only PC; a stopped one writes nothing.
@@ -128,7 +141,8 @@ on `qwen3.5:0.8b` (see the top of this file). The lessons that stuck:
 - API keys / model config persist via `@tauri-apps/plugin-store`.
 - Capabilities in `src-tauri/capabilities/default.json` are `core`, `sql`, `dialog`, `store`, `updater`, `process`,
   and `http` (allow-listed to Ollama on loopback plus OpenAI / Anthropic / Tavily /
-  api.github.com). **There is no `fs` and no `shell` capability.** `src-tauri/src/lib.rs` registers nine
+  api.github.com, and on auth.openai.com only the token endpoint and the signing keys, for the ChatGPT plan).
+  **There is no `fs` and no `shell` capability.** `src-tauri/src/lib.rs` registers thirteen
   `#[tauri::command]`s. The first, `system_memory_bytes` in `system.rs`, returns total physical RAM (or
   null) so `store.ts` can default Ollama to `gemma4:e2b` below 16 GB and `gemma4:e4b` at or above it (threshold in `models.ts`)
   when the user has not picked a model, unless that one is not pulled and the other default is (so an
@@ -152,6 +166,12 @@ on `qwen3.5:0.8b` (see the top of this file). The lessons that stuck:
   Settings keeps the running backup's status in `backup-status.ts`, so leaving the section and coming back
   still shows "Backup saved". That rename is the only write to a place the user chose, and a copy cut short
   never carries a backup's name. `backup-file.ts` is the TS side. No command takes a path from the webview.
+  Four more are "Continue with ChatGPT" (`chatgpt_signin.rs`, TS side `src/lib/chatgpt-plan/session.ts`):
+  `chatgpt_signin_listen` binds a one-shot listener on 127.0.0.1 (port 1455 on the first sign-in, as
+  OpenAI requires), `chatgpt_signin_wait` answers the browser's one `GET /auth/callback` and hands back its
+  query string, `chatgpt_signin_cancel` drops it, and `chatgpt_signin_open` opens the system browser on an
+  address only when it starts with `https://auth.openai.com/api/accounts/authorize?` and has nothing but
+  URL-safe characters. That is the app's only way to open a browser.
   The Rust side is migrations, seven `.plugin()` calls (one is the navigation guard, `nav_guard.rs`), and those commands. There is no general folder-read
   command (the unused `corpus_*` commands, which trusted any path the webview sent to `corpus_grant`, were
   removed), so the only way a file's content enters is the notebook import (file picker or drag-and-drop),
@@ -179,7 +199,8 @@ on `qwen3.5:0.8b` (see the top of this file). The lessons that stuck:
   grown-up to open in a browser. A link to the app's own origin is cancelled too, with no note (`linkMayFollow`:
   the app has no pages, so it would only reload and lose the learner's place); only a same-page `#anchor` and an
   `<a download>` to one of the page's own `blob:` URLs (Settings › About's "Download .json") go through. The
-  app opens no browser (no opener or shell capability). The backstop is
+  app opens no browser for a link (no opener or shell capability; the only browser it opens is OpenAI's
+  sign-in page, `chatgpt_signin_open`). The backstop is
   `src-tauri/src/nav_guard.rs`, a plugin whose `on_navigation` cancels every top-level navigation that is not
   the app's origin (`tauri://localhost`, `http(s)://tauri.localhost`, and in a dev build only the `devUrl`).
   New windows (target=_blank, ctrl/shift/middle-click, `window.open`) never open: no `on_new_window` handler

@@ -44,14 +44,26 @@ async function installedOllamaModels(ollamaUrl: string): Promise<string[] | null
 
 // Shared provider/key config. A value that is not one of the three providers (a hand-edited or imported
 // settings file) reads as Ollama, the default, rather than failing every model lookup.
-export async function getLLMProvider(): Promise<{ provider: LLMProvider; apiKey?: string; ollamaUrl: string }> {
+export async function getLLMProvider(): Promise<{ provider: LLMProvider; apiKey?: string; ollamaUrl: string; openaiPlan?: boolean }> {
   const s = await getStore();
   const stored = await s.get<unknown>(STORE_KEYS.provider);
   const provider = PROVIDERS.find((p) => p.id === stored)?.id ?? "ollama";
   const rawKey = await s.get<string>(apiKeyStoreKey(provider));
   const apiKey = rawKey ? rawKey.trim() : undefined;
   const ollamaUrl = (await s.get<string>(STORE_KEYS.ollamaUrl)) ?? "http://127.0.0.1:11434";
+  if (provider === "openai" && (await getOpenAIAuth()) === "plan") return { provider, ollamaUrl, openaiPlan: true };
   return { provider, apiKey, ollamaUrl };
+}
+
+/** How OpenAI is paid for: an API key, or the family's ChatGPT plan (src/lib/chatgpt-plan/). */
+export async function getOpenAIAuth(): Promise<"key" | "plan"> {
+  return (await (await getStore()).get<string>(STORE_KEYS.openaiAuth)) === "plan" ? "plan" : "key";
+}
+
+export async function setOpenAIAuth(mode: "key" | "plan"): Promise<void> {
+  const s = await getStore();
+  await s.set(STORE_KEYS.openaiAuth, mode);
+  await s.save();
 }
 
 // Generation model (course creation, syllabus) — defaults to the catalog's default model, or for

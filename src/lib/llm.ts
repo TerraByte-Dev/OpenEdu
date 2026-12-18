@@ -2,6 +2,20 @@ import { fetch } from "@tauri-apps/plugin-http";
 import type { LLMConfig, ModelTier } from "../types";
 import { repairLatexInValue, sanitizeJsonEscapes, tryParseJsonLenient } from "./json-lenient";
 import { OLLAMA_ADDRESS_NOT_ALLOWED } from "./ollama-guide";
+import { collectText, streamResponses, type PlanMessage, type PlanRequest } from "./chatgpt-plan/responses";
+
+// ─── ChatGPT plan (OpenAI with Sign in with ChatGPT, src/lib/chatgpt-plan/) ─────
+// The plan's token comes from session.ts, loaded on first use so nothing here touches its store before
+// a plan request is made.
+async function planToken(): Promise<string> {
+  const { planAccessToken } = await import("./chatgpt-plan/session");
+  return planAccessToken();
+}
+const planFetch = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) =>
+  fetch(url, init) as unknown as Promise<Response>;
+async function planRun(req: PlanRequest, signal?: AbortSignal) {
+  return { token: await planToken(), req, signal };
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 // Strip trailing slashes so we never build double-slash paths like /api//tags
@@ -48,6 +62,13 @@ export async function streamChat({ messages, config, onToken, onDone, onError, s
   try {
     if (config.provider === "ollama") {
       await streamOllama(messages, config, onToken, onDone, onError, signal);
+    } else if (config.provider === "openai" && config.openaiPlan) {
+      let full = "";
+      for await (const ev of streamResponses({ model: config.model, messages }, await planToken(), planFetch, signal)) {
+        if (ev.type === "text") { full += ev.delta; onToken(ev.delta); }
+      }
+      if (signal?.aborted) return;
+      onDone(full);
     } else if (config.provider === "openai") {
       await streamOpenAI(messages, config, onToken, onDone, onError, signal);
     } else if (config.provider === "anthropic") {
@@ -494,6 +515,11 @@ export async function callLLM(
     const content = json.message?.content ?? "";
     log.info("callLLM", `Ollama response: ${content.length} chars`);
     return content;
+  }
+
+  if (config.provider === "openai" && config.openaiPlan) {
+    const { token, req } = await planRun({ model: config.model, messages }, signal);
+    return collectText(req, token, planFetch, signal);
   }
 
   if (config.provider === "openai") {
@@ -1380,6 +1406,13 @@ async function callOpenAIStructured(
   temperature: number,
   signal?: AbortSignal,
 ): Promise<ProviderResult> {
+  if (config.openaiPlan) {
+    // The plan takes the same strict JSON schema, through the Responses API's text.format.
+    const raw = await collectText({ model: config.model, messages, schema: { name: toolName, schema } }, await planToken(), planFetch, signal);
+    let parsed: unknown = null;
+    try { parsed = tryParseJsonLenient(raw); } catch { parsed = null; }
+    return { raw, parsed };
+  }
   if (!config.apiKey) throw new Error("OpenAI API key not set — go to Settings to add your key.");
 
   const body = {
@@ -2267,7 +2300,33 @@ async function* streamOllamaTurn(messages: NeutralMessage[], config: LLMConfig, 
   } finally { cleanup(); }
 }
 
+async function* streamPlanTurn(messages: NeutralMessage[], config: LLMConfig, opts: TurnOpts): AsyncGenerator<LLMTurnEvent> {
+  const token = await planToken();
+  const planMessages: PlanMessage[] = messages.map((m) => ({
+    role: m.role, content: m.content ?? "", tool_call_id: m.tool_call_id,
+    tool_calls: m.tool_calls?.map((tc) => ({ id: tc.id, name: cloudToolName(tc.name), args: tc.args })),
+  }));
+  const tools = opts.tools?.map((t) => ({ name: cloudToolName(t.name), description: t.description, parameters: t.parameters }));
+  const { signal, bump, didStall, cleanup } = withStallSignal(opts.signal, { firstByteMs: 60_000, idleMs: 20_000 });
+  let yielded = false;
+  try {
+    for await (const ev of streamResponses({ model: config.model, messages: planMessages, tools }, token, planFetch, signal)) {
+      bump();
+      if (ev.type === "tool_call") { yielded = true; yield { type: "tool_call", id: ev.id, name: localToolName(ev.name, opts.tools), args: ev.args }; }
+      else if (ev.type === "text") { yielded = true; yield ev; }
+      else yield ev;
+    }
+    if (signal.aborted) yield { type: "done", finishReason: didStall() ? "stalled" : "aborted" };
+  } catch (e) {
+    if (signal.aborted) { yield { type: "done", finishReason: didStall() ? "stalled" : "aborted" }; return; }
+    // A reply that broke off after some of it was shown is kept, marked, like the other providers.
+    if (yielded && e instanceof Error && (e as { code?: string }).code === "interrupted") { yield { type: "done", finishReason: "stalled" }; return; }
+    throw e;
+  } finally { cleanup(); }
+}
+
 async function* streamOpenAITurn(messages: NeutralMessage[], config: LLMConfig, opts: TurnOpts): AsyncGenerator<LLMTurnEvent> {
+  if (config.openaiPlan) { yield* streamPlanTurn(messages, config, opts); return; }
   if (!config.apiKey) throw new Error("OpenAI API key not set — go to Settings and add your key.");
   const body: Record<string, unknown> = {
     model: config.model, messages: messages.map(toOpenAITurnMessage), stream: true, ...openAIRequestFields(config.model, opts.temperature),

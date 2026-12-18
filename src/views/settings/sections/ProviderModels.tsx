@@ -14,6 +14,7 @@ import { needsCloudNotice, modelNeedsCloudNotice, withNoticeSeen } from "../../.
 import { CloudNoticePanel } from "../CloudNotice";
 import ReviewModelPicker from "../ReviewModelPicker";
 import LessonsNote from "../LessonsNote";
+import ChatGptPlan from "../ChatGptPlan";
 import {
   PROVIDERS, GENERATION_MODELS, CHAT_MODELS,
   OLLAMA_GEN_SUGGESTIONS, OLLAMA_CHAT_SUGGESTIONS, defaultChatModel, withStoredOption, type ModelOption,
@@ -290,6 +291,14 @@ export default function ProviderModels({ onProviderChanged }: SectionProps) {
             )}
           </SettingRow>
         </Section>
+      )}
+
+      {provider === "openai" && (
+        <ChatGptPlan
+          chatModel={chatModel}
+          onModel={(m) => { commitModel("chat", m); commitModel("gen", m); }}
+          onChanged={() => { markSaved(); onProviderChanged?.(); }}
+        />
       )}
 
       {provider !== "ollama" && (
