@@ -9,7 +9,7 @@ import { callLLMStructured, detectModelTier } from "../lib/llm";
 import { getChatConfig } from "../lib/store";
 import { answerQuestion, type AskResult, type AskStage, type StructuredFn } from "../lib/ask/ask";
 import { checkLabel } from "../lib/ask/check";
-import { shuffledOrder, type Explainer, type ExplainerGroup, type ExplainerSlider, type ExplainerWorked } from "../lib/ask/explainer";
+import { shuffledOrder, type Explainer, type ExplainerCard, type ExplainerCheck, type ExplainerGroup, type ExplainerSlider, type ExplainerTerm, type ExplainerWorked } from "../lib/ask/explainer";
 import { evaluate, formatResult, parseFormula } from "../lib/ask/formula";
 import { explainerPageHtml } from "../lib/ask/page-html";
 import { courseTopicFrom } from "../lib/ask/route";
@@ -115,6 +115,9 @@ function ExplainerView({ e, buddyLabel, statusLine, disputed, warn, onAsk, onMak
     : e.template === "slider" && e.slider.vars.length ? <SliderPlay slider={e.slider} />
     : e.template === "groups" && e.groups.length ? <GroupSort groups={e.groups} />
     : e.template === "worked" && e.worked.steps.length ? <WorkedExample worked={e.worked} />
+    : e.template === "match" && e.terms.length >= 3 ? <MatchPairs terms={e.terms} />
+    : e.template === "quiz" && e.quiz.length ? <QuizRound quiz={e.quiz} />
+    : e.template === "flashcards" && e.cards.length ? <Flashcards cards={e.cards} />
     : null;
 
   return (
@@ -160,7 +163,7 @@ function ExplainerView({ e, buddyLabel, statusLine, disputed, warn, onAsk, onMak
         </div>
       )}
 
-      {e.terms.length > 0 && (
+      {e.terms.length > 0 && e.template !== "match" && (
         <div>
           <h3 className="text-sm text-phosphor-ink font-semibold mb-2">Words to know</h3>
           <div className="flex flex-wrap gap-2">
@@ -378,6 +381,133 @@ function WorkedExample({ worked }: { worked: ExplainerWorked }) {
         ))}
       </ol>
       {done && <p className="mt-3 text-lg font-semibold" style={{ color: "var(--success)" }}>Answer: {worked.answer}</p>}
+    </div>
+  );
+}
+
+function MatchPairs({ terms }: { terms: ExplainerTerm[] }) {
+  const order = useMemo(() => shuffledOrder(terms.map((t) => t.meaning)), [terms]);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [matched, setMatched] = useState<Set<number>>(new Set());
+  const [miss, setMiss] = useState<number | null>(null);
+  const [misses, setMisses] = useState(0);
+  const done = matched.size === terms.length;
+  const choose = (m: number) => {
+    if (picked === null || matched.has(m)) return;
+    if (m === picked) { setMatched((s) => new Set(s).add(m)); setPicked(null); setMiss(null); }
+    else { setMiss(m); setMisses((n) => n + 1); }
+  };
+  const pill = (on: boolean, ok: boolean, bad: boolean) => ({ ...LEFT, ...(ok ? toneStyle("success") : bad ? toneStyle("warning") : on ? { borderColor: "var(--phosphor)", color: "var(--phosphor)", background: "var(--phosphor-dim)" } : {}) });
+  return (
+    <div className="rounded-xl border border-[var(--rule)] bg-panel p-4">
+      <h3 className="text-sm text-phosphor-ink font-semibold mb-1">Your turn</h3>
+      <p className="text-base text-ink">Pick a word, then the meaning that goes with it.</p>
+      <div className="grid sm:grid-cols-2 gap-4 mt-3">
+        <div className="grid gap-2 content-start">
+          {terms.map((t, i) => (
+            <button key={i} className="btn" aria-pressed={picked === i} aria-disabled={matched.has(i)}
+              onClick={() => { if (!matched.has(i)) { setPicked(i); setMiss(null); } }}
+              style={pill(picked === i, matched.has(i), false)}>{matched.has(i) ? "✓ " : ""}{t.term}</button>
+          ))}
+        </div>
+        <div className="grid gap-2 content-start">
+          {order.map((m) => (
+            <button key={m} className="btn" aria-disabled={matched.has(m) || picked === null} onClick={() => choose(m)}
+              style={{ ...pill(false, matched.has(m), miss === m), ...(picked === null && !matched.has(m) ? { opacity: 0.75 } : {}) }}>{terms[m].meaning}</button>
+          ))}
+        </div>
+      </div>
+      <p className="mt-3 text-base font-semibold" aria-live="polite" style={{ color: done ? "var(--success)" : miss !== null ? "var(--warning)" : "var(--ink-dim)" }}>
+        {done ? (misses ? `All matched, with ${misses} wrong ${misses === 1 ? "try" : "tries"} on the way.` : "All matched first time. Nice.") : miss !== null ? "Not that one. Try another meaning." : `${matched.size} of ${terms.length} matched`}
+      </p>
+    </div>
+  );
+}
+
+function QuizRound({ quiz }: { quiz: ExplainerCheck[] }) {
+  const [at, setAt] = useState(0);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [score, setScore] = useState(0);
+  const finished = at >= quiz.length;
+  if (finished) {
+    return (
+      <div className="rounded-xl border border-[var(--rule)] bg-panel p-4 text-center">
+        <h3 className="text-sm text-phosphor-ink font-semibold mb-1">Quiz done</h3>
+        <div className="text-3xl font-semibold text-ink" style={{ fontFamily: "var(--font-display)" }}>{score} of {quiz.length}</div>
+        <p className="text-base text-[var(--ink-dim)] mt-1">{score === quiz.length ? "Every one right." : "Read the steps below, then try again."}</p>
+        <button className="btn mt-3" onClick={() => { setAt(0); setPicked(null); setScore(0); }}>Try again</button>
+      </div>
+    );
+  }
+  const q = quiz[at];
+  const done = picked !== null;
+  return (
+    <div className="rounded-xl border border-[var(--rule)] bg-panel p-4">
+      <div className="flex justify-between items-baseline">
+        <h3 className="text-sm text-phosphor-ink font-semibold">Quick quiz</h3>
+        <span className="text-sm text-[var(--ink-faint)]">Question {at + 1} of {quiz.length} · {score} right</span>
+      </div>
+      <p className="text-base text-ink mt-1">{q.question}</p>
+      <div className="grid gap-2 mt-3">
+        {q.choices.map((c, i) => {
+          const tone = done && i === q.answer_index ? "success" : done && i === picked ? "warning" : null;
+          return (
+            <button key={i} className="btn" aria-disabled={done}
+              onClick={() => { if (!done) { setPicked(i); if (i === q.answer_index) setScore((n) => n + 1); } }}
+              style={{ ...LEFT, ...(tone ? toneStyle(tone) : done ? { opacity: 0.6 } : {}) }}>
+              {tone === "success" ? "✓ " : tone === "warning" ? "✗ " : ""}{c}
+            </button>
+          );
+        })}
+      </div>
+      {done && (
+        <div className="mt-3">
+          <p className="text-base text-ink"><strong>{picked === q.answer_index ? "Right. " : "Not quite. "}</strong>{q.why}</p>
+          <button className="btn btn-primary mt-3" onClick={() => { setAt((n) => n + 1); setPicked(null); }}>{at + 1 < quiz.length ? "Next question" : "See my score"}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Flashcards({ cards }: { cards: ExplainerCard[] }) {
+  const start = useMemo(() => cards.map((_, i) => i), [cards]);
+  const [queue, setQueue] = useState<number[]>(start);
+  const [flipped, setFlipped] = useState(false);
+  const [rounds, setRounds] = useState(0);
+  const known = cards.length - queue.length;
+  if (!queue.length) {
+    return (
+      <div className="rounded-xl border border-[var(--rule)] bg-panel p-4 text-center">
+        <h3 className="text-sm text-phosphor-ink font-semibold mb-1">Flashcards</h3>
+        <p className="text-lg font-semibold" style={{ color: "var(--success)" }}>All {cards.length} known.</p>
+        <p className="text-sm text-[var(--ink-faint)]">{rounds} flips in all.</p>
+        <button className="btn mt-3" onClick={() => { setQueue(start); setFlipped(false); setRounds(0); }}>Start over</button>
+      </div>
+    );
+  }
+  const c = cards[queue[0]];
+  const next = (gotIt: boolean) => {
+    setQueue((q) => (gotIt ? q.slice(1) : [...q.slice(1), q[0]]));
+    setFlipped(false); setRounds((n) => n + 1);
+  };
+  return (
+    <div className="rounded-xl border border-[var(--rule)] bg-panel p-4">
+      <div className="flex justify-between items-baseline">
+        <h3 className="text-sm text-phosphor-ink font-semibold">Flashcards</h3>
+        <span className="text-sm text-[var(--ink-faint)]">{known} of {cards.length} known</span>
+      </div>
+      <button className="w-full mt-3 rounded-xl border-2 p-8 text-center transition-colors"
+        style={{ borderColor: flipped ? "var(--phosphor)" : "var(--rule-strong)", background: flipped ? "var(--phosphor-dim)" : "var(--panel)", minHeight: 140 }}
+        onClick={() => setFlipped((f) => !f)} aria-label={flipped ? "Card back. Click to see the front." : "Card front. Click to flip."}>
+        <div className="text-sm text-[var(--ink-faint)]">{flipped ? "Answer" : "Say it, then flip"}</div>
+        <div className="text-2xl text-ink font-semibold mt-2" style={{ fontFamily: "var(--font-display)" }}>{flipped ? c.back : c.front}</div>
+      </button>
+      <div className="mt-3 flex gap-2 justify-center">
+        {flipped
+          ? <><button className="btn" onClick={() => next(false)}>Again</button><button className="btn btn-primary" onClick={() => next(true)}>Got it</button></>
+          : <button className="btn btn-primary" onClick={() => setFlipped(true)}>Flip</button>}
+      </div>
     </div>
   );
 }

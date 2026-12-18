@@ -7,7 +7,7 @@ VS Code, Goose and others.
 **The host's model does the writing and the host pays for it.** The tool, `explain`, takes the same typed
 fields the desktop app's Ask uses (`src/lib/ask/explainer.ts`): a short answer, steps, words to know, a
 check question and one of 7 hands-on templates (steps, compare, timeline, put in order, formula sliders,
-sort into groups, worked example). The server checks them with the same rules (`explainerIssues`). If
+sort into groups, worked example, match the words, a quick quiz, flashcards). The server checks them with the same rules (`explainerIssues`). If
 something is wrong, it sends the problems back as a tool error so the host's model fixes them and calls
 again. A good explainer is drawn by the same code as the desktop app's saved page (`page-html.ts`) in the
 host's sandboxed frame. Nothing the model writes runs; a slider's formula goes through `formula.ts`.

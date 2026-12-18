@@ -24,6 +24,7 @@ export interface ExplainerSlider { formula: string; result_label: string; result
 export interface ExplainerGroup { name: string; items: string[] }
 export interface WorkedStep { prompt: string; work: string }
 export interface ExplainerWorked { problem: string; steps: WorkedStep[]; answer: string }
+export interface ExplainerCard { front: string; back: string }
 
 /**
  * The page's main interactive, picked by the model to fit the question (the template library):
@@ -35,11 +36,15 @@ export interface ExplainerWorked { problem: string; steps: WorkedStep[]; answer:
  *   ("how does stopping distance change with speed?")
  * - groups: the learner sorts items into 2 to 4 groups, then checks ("which animals are mammals?")
  * - worked: one worked example; each step asks "what's next?" before it is shown ("how do I solve 2x + 3 = 11?")
+ * - match: the learner pairs each word with its meaning, from the terms block ("what do the parts of a cell do?")
+ * - quiz: a quick round of 3 to 5 questions, scored at the end ("quiz me on the planets")
+ * - flashcards: cards to flip and sort into "got it" and "again" until all are known ("help me learn the
+ *   French days of the week")
  * Every template keeps the short answer, the steps, the terms and the check question; the template adds its
  * own block. Unused blocks stay empty, so the schema has no unions (small models and the schema subset
  * llm.ts supports both stay happy).
  */
-export const TEMPLATES = ["steps", "compare", "timeline", "order", "slider", "groups", "worked"] as const;
+export const TEMPLATES = ["steps", "compare", "timeline", "order", "slider", "groups", "worked", "match", "quiz", "flashcards"] as const;
 export type ExplainerTemplate = (typeof TEMPLATES)[number];
 
 export interface Explainer {
@@ -58,6 +63,10 @@ export interface Explainer {
   slider: ExplainerSlider;
   groups: ExplainerGroup[];
   worked: ExplainerWorked;
+  /** Template "quiz": the round's questions, each shaped like the check question. */
+  quiz: ExplainerCheck[];
+  /** Template "flashcards": front (a prompt, word or question) and back (the answer). */
+  cards: ExplainerCard[];
 }
 
 /**
@@ -71,11 +80,14 @@ export const EXPLAINER_FIELD_GUIDE = `- template: the interactive that fits this
   "order" for a procedure the learner should be able to do themselves (they will put the steps in order),
   "slider" when the answer is a formula and seeing a quantity change teaches it (speed and distance, compound interest, area),
   "groups" when the point is which things belong to which category (mammals vs reptiles, prime vs composite),
-  "worked" for "how do I solve ..." questions: one worked example the learner tries step by step.
+  "worked" for "how do I solve ..." questions: one worked example the learner tries step by step,
+  "match" when the point is vocabulary: the learner pairs words with their meanings (uses terms),
+  "quiz" when the learner asks to be quizzed or tested on something,
+  "flashcards" when the learner wants to memorise a set of facts, words or translations.
 - title: a short name for what this explains.
 - answer: the direct answer in 1 to 3 sentences. Lead with it; no warm-up.
 - steps: 2 to 5 steps that walk through how or why, in order. Each step one idea. A beginner should be able to follow them one at a time.
-- terms: up to 4 words the answer uses that a beginner might not know, each with a plain meaning. [] if none.
+- terms: up to 4 words the answer uses that a beginner might not know, each with a plain meaning. [] if none. For template "match": 3 to 6 terms, each meaning clearly fitting only its own term.
 - diagram: Mermaid source for ONE small flowchart (graph TD or graph LR, at most 8 nodes, short quoted labels) only when a picture of steps or parts really helps; otherwise "". No code fence.
 - check: one multiple-choice question that tests the main idea (not a detail), 3 or 4 choices with one clearly correct, answer_index pointing at it (0 = first), and why that answer is right.
 - deeper: up to 3 natural follow-up questions this learner might ask next.
@@ -84,12 +96,24 @@ export const EXPLAINER_FIELD_GUIDE = `- template: the interactive that fits this
 - order: only for template "order": prompt (e.g. "Put the steps in order") and 3 to 7 items IN THE CORRECT ORDER (the app shuffles them). Otherwise prompt "" and items [].
 - slider: only for template "slider": formula in plain arithmetic using the variable names (+ - * / ^, parentheses, sqrt, sin, cos, tan, log, ln, exp, pi), e.g. "0.5 * m * v^2"; result_label and result_unit say what it gives; 1 to 3 vars, each with a short one-word name used in the formula, a label, a unit, min, max, step and a starting value. Otherwise formula "", labels "", vars [].
 - groups: only for template "groups": 2 to 4 groups, each a name and its items (4 or more items in all, each in exactly one group). Otherwise [].
-- worked: only for template "worked": problem (a concrete example), 2 to 6 steps (prompt asks the learner what to do next, work shows that step done), and the final answer. Otherwise problem "", steps [], answer "".`;
+- worked: only for template "worked": problem (a concrete example), 2 to 6 steps (prompt asks the learner what to do next, work shows that step done), and the final answer. Otherwise problem "", steps [], answer "".
+- quiz: only for template "quiz": 3 to 5 questions shaped like check (question, 3 or 4 choices, answer_index, why), each on a different point. Otherwise [].
+- cards: only for template "flashcards": 4 to 10 cards, each a short front (a word, prompt or question) and its back (the answer). Otherwise [].`;
+
+const CHECK_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["question", "choices", "answer_index", "why"],
+  properties: {
+    question: { type: "string", minLength: 8, maxLength: 240 },
+    choices: { type: "array", minItems: 3, maxItems: 4, items: { type: "string", minLength: 1, maxLength: 160 } },
+    answer_index: { type: "integer", minimum: 0, maximum: 3 },
+    why: { type: "string", minLength: 10, maxLength: 400 },
+  },
+} as const;
 
 export const EXPLAINER_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["template", "title", "answer", "steps", "terms", "diagram", "check", "deeper", "compare", "timeline", "order", "slider", "groups", "worked"],
+  required: ["template", "title", "answer", "steps", "terms", "diagram", "check", "deeper", "compare", "timeline", "order", "slider", "groups", "worked", "quiz", "cards"],
   properties: {
     template: { type: "string", enum: [...TEMPLATES] },
     title: { type: "string", minLength: 3, maxLength: 80 },
@@ -105,7 +129,7 @@ export const EXPLAINER_SCHEMA = {
       },
     },
     terms: {
-      type: "array", minItems: 0, maxItems: 4,
+      type: "array", minItems: 0, maxItems: 6,
       items: {
         type: "object", additionalProperties: false, required: ["term", "meaning"],
         properties: {
@@ -115,15 +139,7 @@ export const EXPLAINER_SCHEMA = {
       },
     },
     diagram: { type: "string", maxLength: 1200 },
-    check: {
-      type: "object", additionalProperties: false, required: ["question", "choices", "answer_index", "why"],
-      properties: {
-        question: { type: "string", minLength: 8, maxLength: 240 },
-        choices: { type: "array", minItems: 3, maxItems: 4, items: { type: "string", minLength: 1, maxLength: 160 } },
-        answer_index: { type: "integer", minimum: 0, maximum: 3 },
-        why: { type: "string", minLength: 10, maxLength: 400 },
-      },
-    },
+    check: CHECK_SCHEMA,
     deeper: { type: "array", minItems: 0, maxItems: 3, items: { type: "string", minLength: 8, maxLength: 140 } },
     compare: {
       type: "object", additionalProperties: false, required: ["left", "right", "rows"],
@@ -201,6 +217,14 @@ export const EXPLAINER_SCHEMA = {
         answer: { type: "string", maxLength: 160 },
       },
     },
+    quiz: { type: "array", minItems: 0, maxItems: 5, items: CHECK_SCHEMA },
+    cards: {
+      type: "array", minItems: 0, maxItems: 10,
+      items: {
+        type: "object", additionalProperties: false, required: ["front", "back"],
+        properties: { front: { type: "string", minLength: 1, maxLength: 120 }, back: { type: "string", minLength: 1, maxLength: 240 } },
+      },
+    },
   },
 } as const;
 
@@ -211,20 +235,7 @@ const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
  * (callLLMStructured's `validate`), so they are written as instructions.
  */
 export function explainerIssues(e: Explainer): string[] {
-  const issues: string[] = [];
-  const { choices, answer_index } = e.check;
-  if (!Number.isInteger(answer_index) || answer_index < 0 || answer_index >= choices.length) {
-    issues.push(`check.answer_index must point at one of the ${choices.length} choices (0 to ${choices.length - 1}).`);
-  }
-  const seen = new Set<string>();
-  for (const c of choices) {
-    const k = norm(c);
-    if (seen.has(k)) issues.push(`check.choices must all be different; "${c.trim()}" appears twice.`);
-    seen.add(k);
-  }
-  if (choices.some((c) => /^(all|none) of the above$/i.test(c.trim()))) {
-    issues.push('Do not use "all of the above" or "none of the above" as a choice.');
-  }
+  const issues: string[] = checkIssues(e.check, "check");
   const headings = new Set<string>();
   for (const s of e.steps) {
     const k = norm(s.heading);
@@ -253,11 +264,47 @@ export function explainerIssues(e: Explainer): string[] {
     if (e.worked.steps.length < 2) issues.push('template "worked" needs 2 to 6 worked.steps, each a prompt ("What do we do first?") and the work.');
     if (!e.worked.answer.trim()) issues.push('template "worked" needs worked.answer.');
   }
+  if (e.template === "match") {
+    if (e.terms.length < 3) issues.push('template "match" needs 3 to 6 terms, each with its meaning.');
+    if (new Set(e.terms.map((t) => norm(t.term))).size !== e.terms.length) issues.push("Each term must be different.");
+    if (new Set(e.terms.map((t) => norm(t.meaning))).size !== e.terms.length) issues.push("Each term needs its own meaning.");
+  }
+  if (e.template === "quiz") {
+    if (e.quiz.length < 3) issues.push('template "quiz" needs 3 to 5 quiz questions, each with choices, answer_index and why.');
+    e.quiz.forEach((q, i) => issues.push(...checkIssues(q, `quiz[${i}]`)));
+    if (new Set(e.quiz.map((q) => norm(q.question))).size !== e.quiz.length) issues.push("Each quiz question must be different.");
+  }
+  if (e.template === "flashcards") {
+    if (e.cards.length < 4) issues.push('template "flashcards" needs 4 to 10 cards, each a front and a back.');
+    if (new Set(e.cards.map((c) => norm(c.front))).size !== e.cards.length) issues.push("Each card needs its own front.");
+  }
   if (e.diagram.trim() && /<\s*script|javascript:|https?:\/\//i.test(e.diagram)) {
     issues.push("The diagram must be plain Mermaid with no links or script. Use \"\" for no diagram.");
   }
   return issues;
 }
+
+/** The rules for one multiple-choice question (the check question, or one of a quiz's). */
+function checkIssues(q: ExplainerCheck, where: string): string[] {
+  const issues: string[] = [];
+  const { choices, answer_index } = q;
+  if (!Number.isInteger(answer_index) || answer_index < 0 || answer_index >= choices.length) {
+    issues.push(`${where}.answer_index must point at one of the ${choices.length} choices (0 to ${choices.length - 1}).`);
+  }
+  const seen = new Set<string>();
+  for (const c of choices) {
+    const k = norm(c);
+    if (seen.has(k)) issues.push(`${where}.choices must all be different; "${c.trim()}" appears twice.`);
+    seen.add(k);
+  }
+  if (choices.some((c) => /^(all|none) of the above$/i.test(c.trim()))) {
+    issues.push(`${where}: do not use "all of the above" or "none of the above" as a choice.`);
+  }
+  return issues;
+}
+
+const tidyCheck = (q: ExplainerCheck): ExplainerCheck =>
+  ({ question: q.question.trim(), choices: q.choices.map((c) => c.trim()), answer_index: q.answer_index, why: q.why.trim() });
 
 /** Trims fields and drops empty optional entries, so the UI and the saved page never show blank rows. */
 export function tidyExplainer(e: Explainer): Explainer {
@@ -269,12 +316,7 @@ export function tidyExplainer(e: Explainer): Explainer {
     steps: e.steps.map((s) => ({ heading: s.heading.trim(), body: s.body.trim() })).filter((s) => s.heading && s.body),
     terms: e.terms.map((t) => ({ term: t.term.trim(), meaning: t.meaning.trim() })).filter((t) => t.term && t.meaning),
     diagram: stripFence(e.diagram),
-    check: {
-      question: e.check.question.trim(),
-      choices: e.check.choices.map((c) => c.trim()),
-      answer_index: e.check.answer_index,
-      why: e.check.why.trim(),
-    },
+    check: tidyCheck(e.check),
     deeper: e.deeper.map((d) => d.trim()).filter(Boolean),
     // Only the chosen template's block is kept: a stray half-filled block never shows.
     compare: template === "compare"
@@ -290,6 +332,8 @@ export function tidyExplainer(e: Explainer): Explainer {
     worked: template === "worked"
       ? { problem: e.worked.problem.trim(), steps: e.worked.steps.map((w) => ({ prompt: w.prompt.trim(), work: w.work.trim() })), answer: e.worked.answer.trim() }
       : { problem: "", steps: [], answer: "" },
+    quiz: template === "quiz" ? e.quiz.map(tidyCheck) : [],
+    cards: template === "flashcards" ? e.cards.map((c) => ({ front: c.front.trim(), back: c.back.trim() })).filter((c) => c.front && c.back) : [],
   };
 }
 
@@ -358,6 +402,11 @@ export function claimsOf(e: Explainer): Claim[] {
   if (e.worked.steps.length) {
     out.push({ id: out.length + 1, where: "worked example", text: `${e.worked.problem} Worked: ${e.worked.steps.map((w) => w.work).join(" ; ")} Answer: ${e.worked.answer}` });
   }
+  e.quiz.forEach((q, i) => {
+    out.push({ id: out.length + 1, where: `quiz ${i + 1}`, text: `${q.question} -> ${q.choices[q.answer_index] ?? ""}` });
+    add(`quiz ${i + 1} explanation`, q.why);
+  });
+  e.cards.forEach((c) => out.push({ id: out.length + 1, where: "flashcard", text: `${c.front}: ${c.back}` }));
   if (e.order.items.length) out.push({ id: out.length + 1, where: "order", text: `The correct order is: ${e.order.items.join(" -> ")}` });
   const keyed = e.check.choices[e.check.answer_index] ?? "";
   out.push({ id: out.length + 1, where: "check", text: `${e.check.question} -> ${keyed}` });

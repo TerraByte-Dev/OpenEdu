@@ -36,9 +36,9 @@ button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid var(--ac
 button.primary{background:var(--accent);color:var(--paper)}
 details{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:10px 14px;margin:0 0 8px}
 summary{cursor:pointer;font-weight:600}
-.choices{display:grid;gap:8px;margin:10px 0}
-.choices button{text-align:left;border-radius:10px;border-color:var(--rule);color:var(--ink)}
-.choices button.right{border-color:var(--ok);color:var(--ok)}.choices button.wrong{border-color:var(--bad);color:var(--bad)}
+.choices,.opts{display:grid;gap:8px;margin:10px 0}
+.choices button,.opts button{text-align:left;border-radius:10px;border-color:var(--rule);color:var(--ink)}
+.choices button.right,.opts button.right{border-color:var(--ok);color:var(--ok)}.choices button.wrong,.opts button.wrong{border-color:var(--bad);color:var(--bad)}
 .why{margin-top:8px}.why[hidden]{display:none}
 .note{font-size:.85rem;color:var(--dim);margin-top:32px}
 ul{padding-left:20px}
@@ -57,7 +57,14 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .grp span{flex:1;min-width:8rem}.grp button{padding:4px 12px}.grp button.on{background:var(--accent);color:var(--paper)}
 .grp.right{border-color:var(--ok)}.grp.bad{border-color:var(--bad)}
 .wk li{margin:0 0 10px}.wk .work{font-weight:600}
-.result{font-weight:600}.result.good{color:var(--ok)}.result.bad{color:var(--bad)}`;
+.result{font-weight:600}.result.good{color:var(--ok)}.result.bad{color:var(--bad)}
+.match{display:grid;grid-template-columns:1fr 1fr;gap:10px}.match>div{display:grid;gap:8px;align-content:start}
+.match button{text-align:left;border-radius:10px;border-color:var(--rule);color:var(--ink)}
+.match button.on{border-color:var(--accent);color:var(--accent)}.match button.done{border-color:var(--ok);color:var(--ok)}.match button.miss{border-color:var(--bad);color:var(--bad)}
+.quiz .q[hidden],.quiz .end[hidden]{display:none}.quiz .meta{font-size:.85rem;color:var(--dim)}.quiz .end b{font-size:2rem;display:block}
+.cards .card{display:block;width:100%;min-height:140px;margin:10px 0;border:2px solid var(--rule);border-radius:12px;background:var(--card);color:var(--ink);text-align:center;padding:24px}
+.cards .card.flip{border-color:var(--accent)}.cards .card small{display:block;color:var(--dim)}.cards .card b{display:block;font-size:1.6rem;margin-top:8px}
+.cards .acts{display:flex;gap:8px;justify-content:center}`;
 
 // Fixed script. Reveals the next step; marks a chosen answer against data-key and shows why.
 export const EXPLAINER_SCRIPT = `
@@ -105,6 +112,29 @@ document.querySelectorAll('.groups').forEach(function(box){
 });
 document.querySelectorAll('.wk button').forEach(function(b){b.addEventListener('click',function(){
   var li=b.parentNode;li.querySelector('.work').hidden=false;b.remove();var nx=li.nextElementSibling;if(nx){nx.hidden=false;}else{var a=document.getElementById('wk-answer');if(a)a.hidden=false;}});});
+document.querySelectorAll('.match').forEach(function(box){
+  var on=null,left=box.querySelectorAll('[data-t]'),right=box.querySelectorAll('[data-m]'),out=box.parentNode.querySelector('.match-result'),n=0,miss=0;
+  left.forEach(function(b){b.addEventListener('click',function(){if(b.classList.contains('done'))return;left.forEach(function(x){x.classList.remove('on');});b.classList.add('on');on=b.getAttribute('data-t');});});
+  right.forEach(function(b){b.addEventListener('click',function(){if(on===null||b.classList.contains('done'))return;right.forEach(function(x){x.classList.remove('miss');});
+    if(b.getAttribute('data-m')===on){b.classList.add('done');box.querySelector('[data-t="'+on+'"]').classList.add('done');on=null;n++;}else{b.classList.add('miss');miss++;}
+    out.className='result match-result'+(n===left.length?' good':'');out.textContent=n===left.length?(miss?'All matched, with '+miss+' wrong '+(miss===1?'try':'tries')+' on the way.':'All matched first time. Nice.'):n+' of '+left.length+' matched';});});
+});
+document.querySelectorAll('.quiz').forEach(function(box){
+  var qs=box.querySelectorAll('.q'),score=0,end=box.querySelector('.end');
+  qs.forEach(function(q,qi){var key=Number(q.getAttribute('data-key')),bs=q.querySelectorAll('.opts button'),nx=q.querySelector('[data-nextq]'),why=q.querySelector('.why');
+    bs.forEach(function(b,i){b.addEventListener('click',function(){bs.forEach(function(x,j){x.disabled=true;if(j===key)x.classList.add('right');});if(i!==key)b.classList.add('wrong');else score++;
+      why.hidden=false;why.firstChild.textContent=i===key?'Right. ':'Not quite. ';nx.hidden=false;});});
+    nx.addEventListener('click',function(){q.hidden=true;if(qs[qi+1]){qs[qi+1].hidden=false;}else{end.hidden=false;end.querySelector('b').textContent=score+' of '+qs.length;}});});
+});
+document.querySelectorAll('.cards').forEach(function(box){
+  var data=JSON.parse(box.getAttribute('data-cards')),q=data.map(function(_,i){return i;}),flip=false,card=box.querySelector('.card'),meta=box.querySelector('.meta'),acts=box.querySelector('.acts');
+  function draw(){if(!q.length){card.hidden=true;acts.hidden=true;meta.className='meta result good';meta.textContent='All '+data.length+' known.';return;}
+    var c=data[q[0]];card.classList.toggle('flip',flip);card.querySelector('small').textContent=flip?'Answer':'Say it, then flip';card.querySelector('b').textContent=flip?c[1]:c[0];
+    meta.textContent=(data.length-q.length)+' of '+data.length+' known';acts.querySelector('[data-again]').hidden=!flip;acts.querySelector('[data-got]').hidden=!flip;}
+  card.addEventListener('click',function(){flip=!flip;draw();});
+  acts.querySelector('[data-again]').addEventListener('click',function(){q.push(q.shift());flip=false;draw();});
+  acts.querySelector('[data-got]').addEventListener('click',function(){q.shift();flip=false;draw();});draw();
+});
 document.querySelectorAll('.choices').forEach(function(box){
   var key=Number(box.getAttribute('data-key'));
   box.querySelectorAll('button').forEach(function(b,i){b.addEventListener('click',function(){
@@ -122,7 +152,7 @@ export function explainerBodyHtml(e: Explainer, status: CheckStatus, appName: st
   const x = escapeHtml;
   const steps = e.steps.map((s, i) =>
     `<section class="step"${i === 0 ? "" : " hidden"}><h3>${i + 1}. ${x(s.heading)}</h3><p>${x(s.body)}</p></section>`).join("\n");
-  const terms = e.terms.length
+  const terms = e.terms.length && e.template !== "match"
     ? `<h2>Words to know</h2>\n${e.terms.map((t) => `<details><summary>${x(t.term)}</summary><p>${x(t.meaning)}</p></details>`).join("\n")}`
     : "";
   const choices = e.check.choices.map((c) => `<button type="button">${x(c)}</button>`).join("\n");
@@ -176,6 +206,34 @@ ${order.map((i) => `<div class="grp" data-g="${items[i].gi}"><span>${x(items[i].
 ${e.worked.steps.map((w, i) => `<li${i === 0 ? "" : " hidden"}>${x(w.prompt)}<div class="work" hidden>${x(w.work)}</div><button type="button">Try it on paper, then show me</button></li>`).join("\n")}
 </ol>
 <p class="result good" id="wk-answer" hidden>Answer: ${x(e.worked.answer)}</p>`;
+  }
+  if (e.template === "match" && e.terms.length >= 3) {
+    const order = shuffledOrder(e.terms.map((t) => t.meaning));
+    first = `<h2>Your turn</h2>
+<p>Pick a word, then the meaning that goes with it.</p>
+<div class="match"><div>
+${e.terms.map((t, i) => `<button type="button" data-t="${i}">${x(t.term)}</button>`).join("\n")}
+</div><div>
+${order.map((i) => `<button type="button" data-m="${i}">${x(e.terms[i].meaning)}</button>`).join("\n")}
+</div></div>
+<p class="result match-result">0 of ${e.terms.length} matched</p>`;
+  }
+  if (e.template === "quiz" && e.quiz.length) {
+    first = `<h2>Quick quiz</h2>
+<div class="quiz">
+${e.quiz.map((q, i) => `<div class="q" data-key="${Number(q.answer_index)}"${i === 0 ? "" : " hidden"}><p class="meta">Question ${i + 1} of ${e.quiz.length}</p><p>${x(q.question)}</p>
+<div class="opts">${q.choices.map((c) => `<button type="button">${x(c)}</button>`).join("")}</div>
+<p class="why" hidden><strong></strong>${x(q.why)}</p><button type="button" class="primary" data-nextq hidden>${i + 1 < e.quiz.length ? "Next question" : "See my score"}</button></div>`).join("\n")}
+<div class="end out" hidden>Your score<b></b></div>
+</div>`;
+  }
+  if (e.template === "flashcards" && e.cards.length) {
+    first = `<h2>Flashcards</h2>
+<div class="cards" data-cards="${x(JSON.stringify(e.cards.map((c) => [c.front, c.back])))}">
+<p class="meta"></p>
+<button type="button" class="card"><small></small><b></b></button>
+<div class="acts"><button type="button" data-again hidden>Again</button><button type="button" class="primary" data-got hidden>Got it</button></div>
+</div>`;
   }
   const deeper = e.deeper.length ? `<h2>Go deeper</h2>\n<ul>${e.deeper.map((d) => `<li>${x(d)}</li>`).join("")}</ul>` : "";
   return `<h1>${x(e.title)}</h1>
