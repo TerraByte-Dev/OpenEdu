@@ -1,0 +1,25 @@
+{
+  "name": "openedu-host-app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "OpenEdu's explainers as an MCP App inside Claude, ChatGPT and other MCP hosts. The host's model fills the typed fields; this code checks them and draws the page.",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node dist/server.js",
+    "test": "node build.mjs && vitest run --root .",
+    "e2e": "node build.mjs && node e2e/run.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

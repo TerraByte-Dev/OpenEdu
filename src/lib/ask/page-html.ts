@@ -21,7 +21,7 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
-const CSS = `
+export const EXPLAINER_CSS = `
 :root{--ink:#1d2433;--dim:#5b6478;--paper:#fbf8f1;--card:#fff;--rule:#e4ddcc;--accent:#2f5bd3;--ok:#1f7a4a;--bad:#b3362c}
 @media (prefers-color-scheme:dark){:root{--ink:#e8ebf2;--dim:#a6aec0;--paper:#141821;--card:#1c2230;--rule:#2c3446;--accent:#7ea2ff;--ok:#5cc48c;--bad:#ff7b6e}}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -60,7 +60,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .result{font-weight:600}.result.good{color:var(--ok)}.result.bad{color:var(--bad)}`;
 
 // Fixed script. Reveals the next step; marks a chosen answer against data-key and shows why.
-const JS = `
+export const EXPLAINER_SCRIPT = `
 document.querySelectorAll('[data-next]').forEach(function(b){b.addEventListener('click',function(){
   var s=document.querySelector('.step[hidden]');if(s){s.hidden=false;}
   if(!document.querySelector('.step[hidden]')){b.remove();}
@@ -114,7 +114,11 @@ document.querySelectorAll('.choices').forEach(function(box){
   });});
 });`;
 
-export function explainerPageHtml(e: Explainer, status: CheckStatus, appName: string): string {
+/**
+ * The explainer's markup without the page around it: every string escaped, no script. The saved page wraps
+ * it; the in-host app (host-app/) puts it in its view and runs EXPLAINER_SCRIPT over it.
+ */
+export function explainerBodyHtml(e: Explainer, status: CheckStatus, appName: string): string {
   const x = escapeHtml;
   const steps = e.steps.map((s, i) =>
     `<section class="step"${i === 0 ? "" : " hidden"}><h3>${i + 1}. ${x(s.heading)}</h3><p>${x(s.body)}</p></section>`).join("\n");
@@ -174,18 +178,7 @@ ${e.worked.steps.map((w, i) => `<li${i === 0 ? "" : " hidden"}>${x(w.prompt)}<di
 <p class="result good" id="wk-answer" hidden>Answer: ${x(e.worked.answer)}</p>`;
   }
   const deeper = e.deeper.length ? `<h2>Go deeper</h2>\n<ul>${e.deeper.map((d) => `<li>${x(d)}</li>`).join("")}</ul>` : "";
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>${x(e.title)}</title>
-<style>${CSS}</style>
-</head>
-<body>
-<main>
-<h1>${x(e.title)}</h1>
+  return `<h1>${x(e.title)}</h1>
 <p class="answer">${x(e.answer)}</p>
 ${first}
 <h2>Step by step</h2>
@@ -201,8 +194,24 @@ ${choices}
 <p class="why" id="why" hidden><strong></strong>${x(e.check.why)}</p>
 ${deeper}
 <p class="note">${x(checkLabel(status))} Made with ${x(appName)}.</p>
-</main>
-<script>${JS}</script>
+`;
+}
+
+export function explainerPageHtml(e: Explainer, status: CheckStatus, appName: string): string {
+  const x = escapeHtml;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>${x(e.title)}</title>
+<style>${EXPLAINER_CSS}</style>
+</head>
+<body>
+<main>
+${explainerBodyHtml(e, status, appName)}</main>
+<script>${EXPLAINER_SCRIPT}</script>
 </body>
 </html>
 `;
