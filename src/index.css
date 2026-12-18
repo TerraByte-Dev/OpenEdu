@@ -775,3 +775,29 @@ body {
     transform: none !important;
   }
 }
+
+/* The tutor buddy's moods (components/CompanionSprite.tsx, lib/companion/mood.ts). Whole-sprite motion only:
+   the art is one PNG per persona. A "blink" is the robot's screen dimming for a moment. */
+.buddy { position: relative; display: inline-block; flex-shrink: 0; }
+.buddy .buddy-img { display: block; transform-origin: 50% 90%; }
+.buddy-idle .buddy-img { animation: buddy-breathe 4.2s ease-in-out infinite, buddy-blink 5.7s steps(1) infinite; }
+.buddy-thinking .buddy-img { animation: buddy-sway 1.6s ease-in-out infinite; }
+.buddy-talking .buddy-img { animation: buddy-bob 0.32s ease-in-out infinite alternate; }
+.buddy-cheer .buddy-img { animation: buddy-hop 0.7s ease-out 1, buddy-blink 5.7s steps(1) 0.7s infinite; }
+.buddy-hmm .buddy-img { animation: buddy-tilt 0.5s ease-out 1 forwards; }
+.buddy-bubble {
+  position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: 9px; background: var(--panel); border: 1px solid var(--rule-strong);
+  color: var(--ink-dim); font-size: 12px; line-height: 16px; text-align: center; font-weight: 600;
+}
+.buddy-thinking .buddy-bubble { animation: buddy-fade 1.2s ease-in-out infinite alternate; }
+@keyframes buddy-breathe { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-1px) scale(1.025); } }
+@keyframes buddy-blink { 0%, 96% { filter: none; } 97%, 99% { filter: brightness(0.55); } }
+@keyframes buddy-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes buddy-bob { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+@keyframes buddy-hop { 0% { transform: translateY(0); } 35% { transform: translateY(-7px) scale(1.04); } 60% { transform: translateY(0) scale(0.98, 1.02); } 100% { transform: none; } }
+@keyframes buddy-tilt { to { transform: rotate(8deg); } }
+@keyframes buddy-fade { from { opacity: 0.45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .buddy .buddy-img, .buddy-bubble { animation: none !important; }
+}

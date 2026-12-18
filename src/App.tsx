@@ -68,6 +68,8 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeProvider, setActiveProvider] = useState<LLMProvider>("ollama");
   const [craftingTopic, setCraftingTopic] = useState<string | null>(null);
+  // A topic handed from Home's Ask box to the new-course flow ("Build a full course" / "Make this a full course").
+  const [presetTopic, setPresetTopic] = useState<string | null>(null);
   const [quizContext, setQuizContext] = useState<QuizViewContext | null>(null);
   const [promotionBanner, setPromotionBanner] = useState<number | null>(null);
   // Course whose generation needs to resume — Dashboard consumes this once on mount.
@@ -448,7 +450,8 @@ export default function App() {
                   onContinue={openCourse}
                   onOpenCourse={openCourse}
                   onResumeCourse={handleResumeCourse}
-                  onStartNew={() => setCurrentView("create")}
+                  onStartNew={(topic) => { setPresetTopic(topic ?? null); setCurrentView("create"); }}
+                  grade={normalizeGrade(activeLearner.grade)}
                 />
               )}
 
@@ -462,6 +465,8 @@ export default function App() {
                   onCreationEnd={() => setCraftingTopic(null)}
                   resumeCourse={pendingResumeCourse}
                   onResumeConsumed={() => setPendingResumeCourse(null)}
+                  presetTopic={presetTopic}
+                  onPresetConsumed={() => setPresetTopic(null)}
                 />
               </div>
 

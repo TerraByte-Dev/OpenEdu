@@ -8,7 +8,9 @@ import { deriveThreadTitle } from "../lib/thread-title";
 import { threadSwitchAbortsTurn, turnIsShown, turnLanding } from "../lib/turn-thread";
 import { transcriptLoader, unansweredAtOpen, type TranscriptLoader } from "../lib/thread-transcript";
 import { buildSystemPrompt } from "../lib/curriculum";
-import { log } from "../lib/llm";
+import { callLLMStructured, log } from "../lib/llm";
+import { checkQuestionFrom, checkReply, replyCheckPlan, REPLY_CHECK_FOOT, REPLY_CHECK_TITLE, type ReplyCheckNote } from "../lib/ask/reply-check";
+import type { StructuredFn } from "../lib/ask/ask";
 import { getChatTurnConfig, getRetrievalMode, getReadAloudAuto } from "../lib/store";
 import { gradePromptLayer, isEarlyReader, autoReadAloud, type Grade } from "../lib/grade";
 import { useReadAloud } from "../lib/useReadAloud";
@@ -31,6 +33,7 @@ import { isSafetyDisclosure, SAFETY_NOTICE } from "../lib/child-safety";
 import { describeToolActivity, describeToolDone, confirmCardQuestion, CONFIRM_CHOICES, friendlyError, messageNotSaved, STALLED_TURN, UNANSWERED_ASK_AGAIN, UNANSWERED_TURN } from "../lib/plain-language";
 import MermaidBlock from "./MermaidBlock";
 import { CompanionSprite } from "./CompanionSprite";
+import { buddyMood } from "../lib/companion/mood";
 import { DictionaryCard } from "./DictionaryCard";
 import { dictionaryCard, cardStartsOpen, cardSpeech, type DictionaryCard as DictionaryCardData } from "../lib/dictionary-card";
 import { LIBRARY_NAME } from "../lib/product";
@@ -44,6 +47,11 @@ const toolsSuppressedLogged = new Set<string>();
 // given on that turn (lib/dictionary-card.ts). Kept for this app session only: it is not saved, so
 // after a restart the reply shows without it. Never read when building a request.
 const dictionaryCards = new Map<string, DictionaryCardData>();
+
+// The background fact check's note for a tutor reply, by message id (lib/ask/reply-check.ts): only when a
+// second read in a fresh context called a statement false. Session-only like the dictionary card: never
+// saved, never read when building a request.
+const replyCheckNotes = new Map<string, ReplyCheckNote>();
 
 interface ChatTabProps {
   courseId: string;
@@ -141,6 +149,9 @@ export default function ChatTab({ courseId, course, level, currentSyllabus, seed
   // The post-turn knowledge reflection still running, stopped when the next turn starts or the chat closes:
   // on a CPU-only PC Ollama answers one request at a time, so it would hold the learner's next reply.
   const reflectionRef = useRef<AbortController | null>(null);
+  // The running fact check of the last reply. Stopped when the next turn starts or the chat closes.
+  const replyCheckRef = useRef<AbortController | null>(null);
+  const [, setReplyCheckTick] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Which thread's messages are currently in state. Lifting threadId to a PROP created a second
@@ -231,6 +242,8 @@ export default function ChatTab({ courseId, course, level, currentSyllabus, seed
       abortRef.current?.abort();
       reflectionRef.current?.abort();
       reflectionRef.current = null;
+      replyCheckRef.current?.abort();
+      replyCheckRef.current = null;
       askResolverRef.current?.("");
       askResolverRef.current = null;
       confirmResolverRef.current?.(false);
@@ -324,6 +337,8 @@ export default function ChatTab({ courseId, course, level, currentSyllabus, seed
   const runTurn = async (setupToken: object, text: string, fromInput: boolean, saved?: ChatMessage) => {
     reflectionRef.current?.abort();
     reflectionRef.current = null;
+    replyCheckRef.current?.abort();
+    replyCheckRef.current = null;
     setChatError("");
 
     const userText = text.trim();
@@ -556,6 +571,27 @@ export default function ChatTab({ courseId, course, level, currentSyllabus, seed
             .catch(() => {})
             .finally(() => { if (reflectionRef.current === reflection) reflectionRef.current = null; });
         }
+        // The fact check (lib/ask/reply-check.ts): a second read of the reply's statements in a fresh context,
+        // in the background, after the reply is shown. Never on a stopped or cut-off reply, a disclosure turn,
+        // the fixed disclosure reply or a turn that ended at a card. A false statement gets a note under the
+        // reply with the correction; the reply itself is never rewritten.
+        const claims = replyCheckPlan({
+          reply: result.text,
+          complete: !partial,
+          sensitive: !!result.disclosure || isSafetyDisclosure(userText, grade) || !!result.fixedReply || !!result.cardMessage,
+        });
+        if (claims) {
+          const checking = new AbortController();
+          replyCheckRef.current = checking;
+          const run: StructuredFn = (messages, opts) => callLLMStructured(messages, config, opts);
+          checkReply(checkQuestionFrom(userText), claims, run, checking.signal, modelTier)
+            .then((note) => {
+              if (!note || checking.signal.aborted) return;
+              replyCheckNotes.set(assistantMsg.id, note);
+              setReplyCheckTick((n) => n + 1);
+            })
+            .finally(() => { if (replyCheckRef.current === checking) replyCheckRef.current = null; });
+        }
       }
       // The turn ended at a card whose typed words go next as the child's own message (no chips under it).
       // Saved here, straight after the reply and before anything that can drop them: a thread switch, or
@@ -636,7 +672,15 @@ export default function ChatTab({ courseId, course, level, currentSyllabus, seed
           className="flex items-center gap-2 group"
           title="Switch tutor persona"
         >
-          <CompanionSprite spriteId={spriteId} size={32} />
+          <CompanionSprite
+            spriteId={spriteId}
+            size={32}
+            mood={buddyMood({
+              working: streaming && !streamingText,
+              speaking: (streaming && !!streamingText) || (readAloud.speakingId !== null && messages.some((m) => m.id === readAloud.speakingId && m.role === "assistant")),
+              check: (() => { const last = messages[messages.length - 1]; return last?.role === "assistant" && replyCheckNotes.has(last.id) ? "disputed" : null; })(),
+            })}
+          />
           <span className="text-xs text-[var(--ink-dim)] group-hover:text-phosphor-bright">
             {getSpritePersona(spriteId)?.displayName ?? "Choose a tutor"}
           </span>
@@ -699,6 +743,7 @@ export default function ChatTab({ courseId, course, level, currentSyllabus, seed
         )}
         {messages.map((msg) => {
           const card = msg.role === "assistant" ? dictionaryCards.get(msg.id) : undefined;
+          const checkNote = msg.role === "assistant" ? replyCheckNotes.get(msg.id) : undefined;
           const cardId = `dictionary:${msg.id}`;
           const safetyId = `safety:${msg.id}`;
           return (
@@ -734,6 +779,12 @@ export default function ChatTab({ courseId, course, level, currentSyllabus, seed
                     </button>
                   )}
                 </div>
+              )}
+              {checkNote && (
+                <ReplyCheckNoteView
+                  note={checkNote}
+                  onAsk={(text) => { setInput(`Is this right? You said: "${text}"`); inputRef.current?.focus(); }}
+                />
               )}
               {card && (
                 <DictionaryCard
@@ -1274,6 +1325,28 @@ function AskUserChoices({ question, choices, onPick, onTypeOwn, reading = false,
         </div>
       </div>
       <CardSpeaker reading={reading} onReadAloud={onReadAloud} />
+    </div>
+  );
+}
+
+/**
+ * The fact check's note under a reply: each statement a second read called false, with its correction,
+ * and a button that puts the question back to the tutor in the learner's box (nothing is sent until they do).
+ */
+function ReplyCheckNoteView({ note, onAsk }: { note: ReplyCheckNote; onAsk: (text: string) => void }) {
+  return (
+    <div role="note" className="chat-msg ml-11 p-3 rounded-lg border border-warning/40 border-l-4 border-l-warning bg-warning-tint text-sm text-ink leading-relaxed space-y-2">
+      <p className="font-semibold">{REPLY_CHECK_TITLE}</p>
+      {note.findings.map((f) => (
+        <div key={f.id} className="space-y-1">
+          <p><span className="text-ink-dim">The reply said:</span> “{f.text}”</p>
+          <p><span className="text-ink-dim">A second read says:</span> {f.correction}</p>
+          <button type="button" className="text-phosphor underline text-sm" onClick={() => onAsk(f.text)}>
+            Ask the tutor about this
+          </button>
+        </div>
+      ))}
+      <p className="text-xs text-ink-faint">{REPLY_CHECK_FOOT}</p>
     </div>
   );
 }

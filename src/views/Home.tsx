@@ -10,6 +10,13 @@ import {
 import { describeGenerationState } from "../lib/plain-language";
 import { APP_NAME } from "../lib/product";
 import { IconArrowRight } from "../components/icons";
+import AskPanel from "../components/AskPanel";
+import { CompanionSprite } from "../components/CompanionSprite";
+import { routeFor } from "../lib/ask/route";
+import { buddyFor, buddyLine, buddyName } from "../lib/companion/buddy";
+import { isSafetyDisclosure } from "../lib/child-safety";
+import SafetyNotice from "../components/SafetyNotice";
+import type { Grade } from "../lib/grade";
 
 // The learner's Home — the first screen after picking a learner, and the answer to "what do I do
 // now?". One primary action (Continue: the most recent course and its next step, ranked by the same
@@ -28,7 +35,9 @@ interface HomeProps {
   onContinue: (courseId: string, action?: NextStepAction) => void;
   onOpenCourse: (courseId: string) => void;
   onResumeCourse: (courseId: string) => void;
-  onStartNew: () => void;
+  /** Opens the new-course flow; with a topic, the topic box starts filled in (from Ask). */
+  onStartNew: (topic?: string) => void;
+  grade: Grade | null;
 }
 
 interface CourseGlance {
@@ -49,12 +58,21 @@ function greeting(now: Date): string {
 }
 
 export default function Home({
-  learnerName, courses, dailyGoal, onChooseGoal, minutesToday, onContinue, onOpenCourse, onResumeCourse, onStartNew,
+  learnerName, courses, dailyGoal, onChooseGoal, minutesToday, onContinue, onOpenCourse, onResumeCourse, onStartNew, grade,
 }: HomeProps) {
   const recent = courses[0] ?? null; // getCourses orders by updated_at DESC
   const [glances, setGlances] = useState<Record<string, CourseGlance>>({});
   const [nextStep, setNextStep] = useState<NextStep | null>(null);
   const [changingGoal, setChangingGoal] = useState(false);
+  // Ask: what's typed in the box, and the question being answered (null = no answer open).
+  const [draft, setDraft] = useState("");
+  const [asked, setAsked] = useState<string | null>(null);
+  const buddy = buddyFor(recent);
+  const route = routeFor(draft);
+  const ask = (q: string) => { const t = q.trim(); if (t) { setAsked(t); setDraft(""); } };
+  const toCourse = (topic: string) => { const t = topic.trim(); setDraft(""); onStartNew(t || undefined); };
+  // A disclosure typed in the box gets the notice right away (AskPanel answers it with fixed words).
+  const draftIsDisclosure = draft.trim().length > 0 && isSafetyDisclosure(draft, grade);
 
   // One syllabus read per course (for the card's progress) and the attempts of the most recent one
   // (for Continue). Re-run when the list changes — a finished build or a level-up lands here.
@@ -93,7 +111,51 @@ export default function Home({
           <h1 className="text-3xl font-semibold text-ink" style={{ fontFamily: "var(--font-display)" }}>
             {greeting(new Date())}, {learnerName}.
           </h1>
+          <div className="flex items-center gap-3 mt-3">
+            <CompanionSprite spriteId={buddy.id} size={40} mood="idle" />
+            <p className="text-base text-[var(--ink-dim)]">
+              <span className="text-ink font-medium">{buddyName(buddy)}:</span>{" "}
+              {buddyLine({ learnerName, hour: new Date().getHours(), recent, minutesToday, dailyGoal })}
+            </p>
+          </div>
         </header>
+
+        {/* Ask anything — a one-off question gets a short interactive explainer, a subject gets a course. */}
+        <form
+          className="rounded-2xl border border-[var(--rule)] bg-panel p-4 flex flex-col gap-3"
+          onSubmit={(ev) => { ev.preventDefault(); if (route === "ask") ask(draft); else toCourse(draft); }}
+        >
+          <label htmlFor="ask-box" className="text-sm text-phosphor-ink font-semibold">Ask {buddyName(buddy)} anything, or name something to learn</label>
+          <input
+            id="ask-box"
+            className="cf-input text-lg"
+            value={draft}
+            onChange={(ev) => setDraft(ev.target.value)}
+            placeholder="How does a vaccine work?  ·  Spanish for travel"
+            autoComplete="off"
+          />
+          {draftIsDisclosure && <SafetyNotice large={grade !== null && grade <= 2} />}
+          {draft.trim() && (
+            <div className="flex flex-wrap gap-2">
+              <button type={route === "ask" ? "submit" : "button"} onClick={route === "ask" ? undefined : () => ask(draft)}
+                className={`btn ${route === "ask" ? "btn-primary" : ""}`}>Answer it now</button>
+              <button type={route === "course" ? "submit" : "button"} onClick={route === "course" ? undefined : () => toCourse(draft)}
+                className={`btn ${route === "course" ? "btn-primary" : ""}`}>Build a full course</button>
+            </div>
+          )}
+        </form>
+
+        {asked && (
+          <AskPanel
+            key={asked}
+            question={asked}
+            grade={grade}
+            buddy={buddy}
+            onAsk={ask}
+            onMakeCourse={toCourse}
+            onClose={() => setAsked(null)}
+          />
+        )}
 
         {/* Continue — the one thing to do now */}
         {recent ? (
@@ -139,7 +201,7 @@ export default function Home({
             <p className="text-base text-[var(--ink-dim)] mt-1">
               Tell {APP_NAME} a topic and it writes you a course, from the basics up. It takes a few minutes.
             </p>
-            <button onClick={onStartNew} className="btn btn-primary mt-4" style={{ fontSize: "1.05rem", padding: "12px 22px" }}>
+            <button onClick={() => onStartNew()} className="btn btn-primary mt-4" style={{ fontSize: "1.05rem", padding: "12px 22px" }}>
               Start a course
             </button>
           </section>
@@ -177,7 +239,7 @@ export default function Home({
           <section>
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm text-[var(--ink-dim)] font-semibold">Your courses</h3>
-              <button onClick={onStartNew} className="text-sm text-phosphor-ink hover:text-phosphor-bright transition-colors">
+              <button onClick={() => onStartNew()} className="text-sm text-phosphor-ink hover:text-phosphor-bright transition-colors">
                 + Start a new course
               </button>
             </div>
