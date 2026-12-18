@@ -318,6 +318,9 @@ export interface LLMConfig {
   provider: LLMProvider;
   model: string;
   apiKey?: string;
+  // OpenAI only: run on the learner's family's ChatGPT plan (Sign in with ChatGPT) instead of an API key.
+  // llm.ts then calls the Responses API with the plan's token (src/lib/chatgpt-plan/).
+  openaiPlan?: boolean;
   ollamaUrl?: string;
   // Auto-derived tier. Populated by detectModelTier; not user-set.
   modelTier?: ModelTier;

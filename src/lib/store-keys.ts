@@ -57,6 +57,10 @@ export const STORE_KEYS = {
   // Importable like the other model settings: a cloud value only takes effect once this PC's own notice
   // for that company was accepted (cloud_notices_seen, which is not importable) and a key is saved.
   reviewModel: "review_model",
+  // How OpenAI is paid for: "key" (an API key, the default) or "plan" (Sign in with ChatGPT, the family's
+  // ChatGPT plan; src/lib/chatgpt-plan/). The plan's tokens live in their own store file, never here. Not
+  // portable: another computer has no sign-in to point at.
+  openaiAuth: "openai_auth",
 } as const;
 
 // Keys that remember something about ONE learner rather than the machine. Read and write them only
@@ -125,6 +129,7 @@ export function isSecretKey(key: string): boolean {
 export const NON_PORTABLE_KEYS: ReadonlySet<string> = new Set([
   STORE_KEYS.libraryManifestCache,
   STORE_KEYS.libraryManifestCacheAt,
+  STORE_KEYS.openaiAuth,
 ]);
 
 // The ONLY keys an import is allowed to write — prevents a hand-edited file from injecting arbitrary keys.
