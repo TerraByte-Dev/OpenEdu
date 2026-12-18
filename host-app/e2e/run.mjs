@@ -19,7 +19,7 @@ const view = (await client.readResource({ uri: "ui://openedu/explainer.html" }))
 const hostJs = (await build({ entryPoints: ["e2e/host.ts"], bundle: true, format: "iife", write: false })).outputFiles[0].text;
 const b = await chromium.launch(); const shots = process.argv[2] ?? "dist";
 const errs = [];
-for (const [name, ex] of [["kinetic", fixtures.KINETIC], ["animals", fixtures.ANIMALS], ["equation", fixtures.EQUATION]]) {
+for (const [name, ex] of [["kinetic", fixtures.KINETIC], ["animals", fixtures.ANIMALS], ["equation", fixtures.EQUATION], ["match", fixtures.CELL_PARTS], ["quiz", fixtures.PLANETS], ["cards", fixtures.FRENCH_DAYS]]) {
   const result = await client.callTool({ name: "explain", arguments: ex });
   const p = await b.newPage({ viewport: { width: 800, height: 1600 }, deviceScaleFactor: 2 });
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
@@ -39,6 +39,15 @@ for (const [name, ex] of [["kinetic", fixtures.KINETIC], ["animals", fixtures.AN
     if (await deeper.count()) { await deeper.click(); await p.waitForTimeout(300); console.log("sent to chat:", JSON.stringify(await p.evaluate(() => window.sent))); }
   }
   if (name === "equation") { await f.locator(".wk button").first().click(); await f.locator(".wk button").first().click(); }
+  if (name === "match") {
+    for (let i = 0; i < 4; i++) { await f.locator(`[data-t="${i}"]`).click(); await f.locator(`[data-m="${i}"]`).click(); }
+    console.log("match:", await f.locator(".match-result").textContent());
+  }
+  if (name === "quiz") {
+    for (let i = 0; i < 3; i++) { const q = f.locator(".q").nth(i); await q.locator(".opts button").nth(Number(await q.getAttribute("data-key"))).click(); await q.locator("[data-nextq]").click(); }
+    console.log("quiz:", await f.locator(".quiz .end b").textContent());
+  }
+  if (name === "cards") { await f.locator(".card").click(); console.log("card back:", await f.locator(".card b").textContent()); }
   await p.screenshot({ path: `${shots}/host-${name}.png`, fullPage: true });
   await p.close();
 }

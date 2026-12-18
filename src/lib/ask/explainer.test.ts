@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { claimsOf, explainerIssues, shuffledOrder, splitSentences, tidyExplainer, type Explainer } from "./explainer";
-import { CAS9_WRONG } from "./fixtures";
+import { CAS9_WRONG, CELL_PARTS, PLANETS, FRENCH_DAYS } from "./fixtures";
 
 const base: Explainer = CAS9_WRONG;
 
@@ -109,5 +109,41 @@ describe("new templates", () => {
     expect(claimsOf(KINETIC).some((c) => c.text.startsWith("Kinetic energy (J) = 0.5 * m * v^2"))).toBe(true);
     expect(claimsOf(ANIMALS).some((c) => c.text === "Mammals: Whale, Bat, Platypus")).toBe(true);
     expect(claimsOf(EQUATION).some((c) => /Answer: x = 4/.test(c.text))).toBe(true);
+  });
+});
+
+describe("match, quiz and flashcards", () => {
+  it("accepts the fixtures", () => {
+    expect(explainerIssues(CELL_PARTS)).toEqual([]);
+    expect(explainerIssues(PLANETS)).toEqual([]);
+    expect(explainerIssues(FRENCH_DAYS)).toEqual([]);
+  });
+  it("needs enough terms, questions and cards", () => {
+    expect(explainerIssues({ ...CELL_PARTS, terms: CELL_PARTS.terms.slice(0, 2) }).join(" ")).toMatch(/match/);
+    expect(explainerIssues({ ...PLANETS, quiz: PLANETS.quiz.slice(0, 2) }).join(" ")).toMatch(/quiz/);
+    expect(explainerIssues({ ...FRENCH_DAYS, cards: FRENCH_DAYS.cards.slice(0, 3) }).join(" ")).toMatch(/flashcards/);
+  });
+  it("checks every quiz question's key and choices", () => {
+    const bad = { ...PLANETS, quiz: [...PLANETS.quiz.slice(0, 2), { ...PLANETS.quiz[2], answer_index: 3, choices: ["A", "a", "B"] }] };
+    const issues = explainerIssues(bad).join(" ");
+    expect(issues).toMatch(/quiz\[2\]\.answer_index/);
+    expect(issues).toMatch(/quiz\[2\]\.choices/);
+  });
+  it("refuses two terms with the same meaning, and two cards with the same front", () => {
+    const t = CELL_PARTS.terms;
+    expect(explainerIssues({ ...CELL_PARTS, terms: [...t.slice(0, 3), { ...t[3], meaning: t[0].meaning }] }).join(" ")).toMatch(/own meaning/);
+    const c = FRENCH_DAYS.cards;
+    expect(explainerIssues({ ...FRENCH_DAYS, cards: [...c, { front: c[0].front, back: "x" }] }).join(" ")).toMatch(/own front/);
+  });
+  it("keeps quiz and cards only for their own template", () => {
+    expect(tidyExplainer({ ...PLANETS, template: "steps" }).quiz).toEqual([]);
+    expect(tidyExplainer({ ...FRENCH_DAYS, template: "steps" }).cards).toEqual([]);
+    expect(tidyExplainer(PLANETS).quiz).toHaveLength(3);
+  });
+  it("puts every quiz key and every card in the self-check", () => {
+    const qc = claimsOf(PLANETS).map((c) => c.text);
+    expect(qc).toContain("Which is the largest planet? -> Jupiter");
+    expect(qc.some((t) => t.startsWith("Jupiter is more than twice"))).toBe(true);
+    expect(claimsOf(FRENCH_DAYS).map((c) => c.text)).toContain("Wednesday: mercredi");
   });
 });

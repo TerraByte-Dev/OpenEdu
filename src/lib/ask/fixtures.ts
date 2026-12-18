@@ -25,6 +25,8 @@ export const CAS9_WRONG: Explainer = {
   slider: { formula: "", result_label: "", result_unit: "", vars: [] },
   groups: [],
   worked: { problem: "", steps: [], answer: "" },
+  quiz: [],
+  cards: [],
 };
 
 /** The same answer with the PAM line right: the Cas9 protein reads the PAM. */
@@ -86,4 +88,60 @@ export const EQUATION: Explainer = {
     { prompt: "What's left to undo?", work: "Divide both sides by 2: x = 4." },
     { prompt: "How can we check it?", work: "Put 4 back in: 2 × 4 + 3 = 11. It works." },
   ], answer: "x = 4" },
+};
+
+/** A match explainer: the parts of a plant cell. */
+export const CELL_PARTS: Explainer = {
+  ...CAS9_RIGHT, template: "match", title: "Parts of a plant cell",
+  answer: "A plant cell has parts with separate jobs: the nucleus holds the DNA, chloroplasts make food from light, and the wall keeps the cell's shape.",
+  steps: [
+    { heading: "Control", body: "The nucleus holds the DNA, which carries the instructions for the cell." },
+    { heading: "Energy", body: "Chloroplasts capture light to make sugar. Mitochondria release energy from it." },
+  ],
+  terms: [
+    { term: "Nucleus", meaning: "Holds the cell's DNA." },
+    { term: "Chloroplast", meaning: "Makes sugar from light." },
+    { term: "Mitochondrion", meaning: "Releases energy from sugar." },
+    { term: "Cell wall", meaning: "A stiff layer that keeps the cell's shape." },
+  ],
+  check: { question: "Which part makes food from light?", choices: ["Nucleus", "Chloroplast", "Cell wall"], answer_index: 1, why: "Chloroplasts hold chlorophyll, which captures light to make sugar." },
+  deeper: ["Do animal cells have chloroplasts?"],
+};
+
+/** A quiz explainer: the planets. */
+export const PLANETS: Explainer = {
+  ...CAS9_RIGHT, template: "quiz", title: "Planets quiz",
+  answer: "Eight planets orbit the Sun: four small rocky ones close in, then four giants further out.",
+  steps: [
+    { heading: "Rocky planets", body: "Mercury, Venus, Earth and Mars are small and made of rock and metal." },
+    { heading: "Giant planets", body: "Jupiter, Saturn, Uranus and Neptune are much bigger and mostly gas or ice." },
+  ],
+  terms: [],
+  check: { question: "How many planets orbit the Sun?", choices: ["Seven", "Eight", "Nine"], answer_index: 1, why: "Pluto was reclassified as a dwarf planet in 2006, leaving eight." },
+  deeper: ["Why is Venus hotter than Mercury?"],
+  quiz: [
+    { question: "Which planet is closest to the Sun?", choices: ["Venus", "Mercury", "Mars"], answer_index: 1, why: "Mercury orbits closest to the Sun." },
+    { question: "Which is the largest planet?", choices: ["Saturn", "Jupiter", "Neptune"], answer_index: 1, why: "Jupiter is more than twice as massive as all the other planets together." },
+    { question: "Which planet is known for its bright rings?", choices: ["Saturn", "Mars", "Earth"], answer_index: 0, why: "Saturn's rings of ice and rock are the brightest in the solar system." },
+  ],
+};
+
+/** A flashcards explainer: French days of the week. */
+export const FRENCH_DAYS: Explainer = {
+  ...CAS9_RIGHT, template: "flashcards", title: "Days of the week in French",
+  answer: "The French days are lundi, mardi, mercredi, jeudi, vendredi, samedi and dimanche. They are not capitalised.",
+  steps: [
+    { heading: "Planet names", body: "Most days come from Latin names of the planets: lundi from the Moon, mardi from Mars." },
+    { heading: "No capital letter", body: "French writes the days in lower case, unlike English." },
+  ],
+  terms: [],
+  check: { question: "What is Wednesday in French?", choices: ["Mardi", "Mercredi", "Jeudi"], answer_index: 1, why: "Mercredi comes from Mercury's day." },
+  deeper: ["How do you say the months in French?"],
+  cards: [
+    { front: "Monday", back: "lundi" },
+    { front: "Tuesday", back: "mardi" },
+    { front: "Wednesday", back: "mercredi" },
+    { front: "Thursday", back: "jeudi" },
+    { front: "Friday", back: "vendredi" },
+  ],
 };

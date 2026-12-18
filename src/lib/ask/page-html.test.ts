@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { explainerPageHtml } from "./page-html";
-import { CAS9_RIGHT } from "./fixtures";
+import { CAS9_RIGHT, CELL_PARTS, PLANETS, FRENCH_DAYS } from "./fixtures";
 import type { Explainer } from "./explainer";
 
 const nasty: Explainer = {
@@ -55,5 +55,19 @@ describe("explainerPageHtml, hands-on templates", () => {
       expect(html.indexOf(e.template === "groups" ? "Sort each one" : "Work it through")).toBeLessThan(html.indexOf("Step by step"));
     }
     expect((explainerPageHtml(ANIMALS, "checked", "OpenEdu").match(/class="grp"/g) ?? []).length).toBe(6);
+  });
+});
+
+describe("the match, quiz and flashcards pages", () => {
+  it("draws each and escapes what the model wrote", () => {
+    const m = explainerPageHtml({ ...CELL_PARTS, terms: [...CELL_PARTS.terms.slice(0, 3), { term: "<b>Wall</b>", meaning: "keeps <shape>" }] }, "checked", "OpenEdu");
+    expect(m).toContain('class="match"');
+    expect(m).toContain("&lt;b&gt;Wall&lt;/b&gt;");
+    expect(m).not.toContain("<h2>Words to know</h2>");
+    const q = explainerPageHtml(PLANETS, "checked", "OpenEdu");
+    expect(q.match(/class="q"/g)).toHaveLength(3);
+    const f = explainerPageHtml({ ...FRENCH_DAYS, cards: [...FRENCH_DAYS.cards.slice(0, 4), { front: '"><script>x</script>', back: "y" }] }, "checked", "OpenEdu");
+    expect(f).toContain('class="cards"');
+    expect(f).not.toContain("<script>x");
   });
 });

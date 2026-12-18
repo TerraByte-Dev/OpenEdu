@@ -10,7 +10,7 @@ import {
 } from "../../src/lib/ask/explainer";
 
 /** The blocks a template doesn't use: the host may leave them out, unlike the desktop app's strict schema. */
-const OPTIONAL = ["terms", "diagram", "deeper", "compare", "timeline", "order", "slider", "groups", "worked"] as const;
+const OPTIONAL = ["terms", "diagram", "deeper", "compare", "timeline", "order", "slider", "groups", "worked", "quiz", "cards"] as const;
 
 /** EXPLAINER_SCHEMA with only the fields every explainer needs marked required. */
 export const HOST_INPUT_SCHEMA = {
@@ -18,7 +18,7 @@ export const HOST_INPUT_SCHEMA = {
   required: EXPLAINER_SCHEMA.required.filter((k) => !(OPTIONAL as readonly string[]).includes(k)),
 };
 
-export const EXPLAIN_TOOL_DESCRIPTION = `Show a short interactive explainer for a learner's one-off question, instead of a long chat answer: the answer up front, steps revealed one at a time, a check question, and one hands-on activity drawn by the app. Use it when someone asks how or why something works, the difference between two things, how to solve a kind of problem, or what belongs in which group.
+export const EXPLAIN_TOOL_DESCRIPTION = `Show a short interactive explainer for a learner's one-off question, instead of a long chat answer: the answer up front, steps revealed one at a time, a check question, and one hands-on activity drawn by the app. Use it when someone asks how or why something works, the difference between two things, how to solve a kind of problem, what belongs in which group, or wants to be quizzed or to memorise something.
 
 Fill the fields (leave out blocks the chosen template doesn't use):
 ${EXPLAINER_FIELD_GUIDE}
@@ -42,6 +42,8 @@ export function withDefaults(input: Partial<Explainer>): Explainer {
     slider: input.slider ?? { formula: "", result_label: "", result_unit: "", vars: [] },
     groups: input.groups ?? [],
     worked: input.worked ?? { problem: "", steps: [], answer: "" },
+    quiz: input.quiz ?? [],
+    cards: input.cards ?? [],
   };
 }
 
@@ -71,6 +73,9 @@ export function summaryFor(e: Explainer): string {
     slider: `sliders for ${e.slider.result_label}`,
     groups: "a sort-into-groups activity",
     worked: "a worked example to try step by step",
+    match: "a match-the-words activity",
+    quiz: `a ${e.quiz.length}-question quiz`,
+    flashcards: `${e.cards.length} flashcards`,
   };
   return `Shown to the learner: "${e.title}", with ${activity[e.template]} and a check question. Don't repeat the explainer in chat; offer to go deeper on one of: ${e.deeper.join("; ") || "a related question"}.`;
 }

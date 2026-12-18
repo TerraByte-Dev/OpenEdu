@@ -9,6 +9,9 @@ describe("routeFor", () => {
     "explain photosynthesis",
     "mitosis vs meiosis?",
     "the steps my teacher uses for long division in fourth grade math",
+    "Quiz me on the planets",
+    "flashcards for the French days of the week",
+    "help me memorize the times tables",
   ])("answers %s now", (q) => expect(routeFor(q)).toBe("ask"));
   it.each([
     "Spanish",
